@@ -52,6 +52,13 @@ class Repo(context: Context) {
             prefs.edit().putBoolean("auto_sync", value).apply()
         }
 
+    /** Daily safety copy of the archive in the app's own folder. */
+    var autoBackup: Boolean
+        get() = prefs.getBoolean("auto_backup", true)
+        set(value) {
+            prefs.edit().putBoolean("auto_backup", value).apply()
+        }
+
     var nightMode: Boolean
         get() = prefs.getBoolean("night_mode", false)
         set(value) {
@@ -160,7 +167,36 @@ class Repo(context: Context) {
             if (isNew) importedSessions += 1
             importedLaps += laps.count { it.id !in existingIds }
         }
-        SyncResult(importedSessions, importedLaps, null)
+        // One-time backfill: laps stored before the reason list existed get it
+        // now. It writes the reason column only, so nothing else is touched.
+        val backfilled = if (reasonsBackfilled()) 0 else backfillReasons(bridge)
+        if (backfilled != null) markReasonsBackfilled()
+        SyncResult(importedSessions, importedLaps, null, backfilled ?: 0)
+    }
+
+    private fun reasonsBackfilled(): Boolean = prefs.getBoolean("reasons_backfill_v9", false)
+
+    private fun markReasonsBackfilled() {
+        prefs.edit().putBoolean("reasons_backfill_v9", true).apply()
+    }
+
+    /**
+     * Fetches the reason list for already stored laps and returns how many lap
+     * rows were updated. Returns null when the bridge or a session failed, so
+     * the one-time marker is not set and the next sync tries again.
+     */
+    private fun backfillReasons(bridge: Bridge): Int? {
+        var updated = 0
+        for (session in db.sessions()) {
+            val missing = db.lapIdsWithoutReasons(session.id)
+            if (missing.isEmpty()) continue
+            val detail = bridge.session(session.id) ?: return null
+            val lapsJson = detail.optJSONArray("laps") ?: return null
+            val updates = reasonUpdates(missing, lapsJson)
+            db.updateLapReasons(updates)
+            updated += updates.size
+        }
+        return updated
     }
 
     suspend fun live(): Live? = withContext(Dispatchers.IO) {

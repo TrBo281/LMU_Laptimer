@@ -118,6 +118,22 @@ Im Bridge-Fenster **Werkstatt** öffnen. Dort liegen sechs lokale Auswertungen:
 Im Hauptfenster zeigt die Zeile **FUNK** den wichtigsten Live-Hinweis des
 Renningenieurs: Tank, VE, Reifen, Flagge, Boxenfenster, Delta oder Bestzeit.
 
+## Nachlauf für alte Runden
+
+Runden, die vor der Rundenqualität aufgezeichnet wurden, haben keine
+Gründe. Ihre 50-Hz-Spuren beweisen aber zwei Fälle: `teleport`
+(Distanzsprung) und `incomplete` (zu kurze oder zu dünne Spur). Das Skript
+trägt sie einmalig nach:
+
+```powershell
+.venv\Scripts\python.exe scripts\backfill_reasons.py --dry-run
+.venv\Scripts\python.exe scripts\backfill_reasons.py
+```
+
+Nur `invalid_reasons` wird geschrieben; Rundenzeit, Sektoren und `valid`
+bleiben gleich. Danach die Bridge neu starten. Doppelklick auf
+`backfill_reasons.cmd` geht auch.
+
 ## Auf dem Rig prüfen
 
 ```powershell
@@ -196,3 +212,10 @@ data/
   läuft ohne sie weiter.
 - Autostart ist bewusst opt-in (Registry wird nur auf expliziten Aufruf
   geschrieben).
+- Jede Runde trägt `invalid_reasons`: `out_lap`, `in_lap`, `invalidated`,
+  `pit_lane`, `yellow`, `teleport`, `incomplete`, `short`, `slow`. Nur
+  `invalidated`, `teleport`, `incomplete` und `short` machen eine Runde
+  ungültig; `yellow` und `slow` markieren sie nur.
+- Ein Neustart der Session (Rennen neu, Garage) schließt die Session nicht.
+  Die Bridge schreibt das Ereignis `restart` und zählt es in
+  `/api/diagnostics` unter `restarts`.

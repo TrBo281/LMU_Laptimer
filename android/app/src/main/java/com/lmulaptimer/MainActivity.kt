@@ -25,6 +25,8 @@ class MainActivity : ComponentActivity() {
             AutoSync.schedule(this)
             AutoSync.runNow(this)
         }
+        // Daily safety copy of the archive, independent of the bridge.
+        if (repo.autoBackup) AutoSync.scheduleBackup(this) else AutoSync.cancelBackup(this)
         setContent {
             App(repo)
         }

@@ -18,11 +18,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lmulaptimer.data.BrakeZone
 import com.lmulaptimer.data.LapSamples
 import com.lmulaptimer.data.LocalDeltaPoint
 import com.lmulaptimer.data.Samples
+import com.lmulaptimer.data.TrackHotspot
+import com.lmulaptimer.data.TrackSample
 import com.lmulaptimer.data.TrackShape
+import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * Canvas map from the world positions recorded in the samples. No map tiles,
@@ -35,6 +40,10 @@ fun TrackMap(
     secondary: LapSamples? = null,
     highlights: List<LocalDeltaPoint> = emptyList(),
     cursorDistanceM: Float? = null,
+    brakeZones: List<BrakeZone> = emptyList(),
+    hotspots: List<TrackHotspot> = emptyList(),
+    highlightedHotspot: Int? = null,
+    height: androidx.compose.ui.unit.Dp = 230.dp,
 ) {
     val primary = Samples.track(samples) ?: return
     val second = secondary?.let { Samples.track(it) }
@@ -43,9 +52,11 @@ fun TrackMap(
     val secondaryColor = Lime
     val gridColor = Line
     val startColor = Lime
+    val brakeColor = Warn
+    val hotspotColor = Bad
 
     Column(modifier.fillMaxWidth()) {
-        Canvas(Modifier.fillMaxWidth().height(230.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(height)) {
             val shape = primary
             val spanX = max(1f, shape.maxX - shape.minX)
             val spanZ = max(1f, shape.maxZ - shape.minZ)
@@ -101,6 +112,42 @@ fun TrackMap(
                     drawCircle(highlightColor.copy(alpha = 0.25f), 14.dp.toPx(), p)
                 }
             }
+
+            // Braking points: a short tick across the line at the apex distance.
+            for (zone in brakeZones) {
+                val index = nearestIndex(shape.points, zone.apexM)
+                val here = shape.points.getOrNull(index) ?: continue
+                val ahead = shape.points.getOrNull(index + 1) ?: here
+                val behind = shape.points.getOrNull(index - 1) ?: here
+                val p = point(here.x, here.z)
+                val q1 = point(ahead.x, ahead.z)
+                val q2 = point(behind.x, behind.z)
+                val dx = q1.x - q2.x
+                val dy = q1.y - q2.y
+                val length = sqrt(dx * dx + dy * dy).coerceAtLeast(0.001f)
+                val nx = -dy / length
+                val ny = dx / length
+                val half = 8.dp.toPx()
+                drawLine(
+                    brakeColor,
+                    Offset(p.x - nx * half, p.y - ny * half),
+                    Offset(p.x + nx * half, p.y + ny * half),
+                    2.dp.toPx(),
+                )
+            }
+
+            // Learned hotspots: numbered dots, ring around the selected one.
+            hotspots.forEachIndexed { index, hotspot ->
+                val nearest = nearestIndex(shape.points, hotspot.centerM)
+                val sample = shape.points.getOrNull(nearest) ?: return@forEachIndexed
+                val p = point(sample.x, sample.z)
+                val active = highlightedHotspot == index
+                drawCircle(hotspotColor.copy(alpha = if (active) 1f else 0.85f), if (active) 9.dp.toPx() else 6.dp.toPx(), p)
+                drawCircle(hotspotColor.copy(alpha = 0.25f), if (active) 18.dp.toPx() else 12.dp.toPx(), p)
+                if (active) {
+                    drawCircle(Color.White, 3.dp.toPx(), p)
+                }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (secondary != null) {
@@ -111,8 +158,23 @@ fun TrackMap(
                 Text("■ schnell", color = Cyan, fontSize = 10.sp)
             }
             if (highlights.isNotEmpty()) Text("● Zeitverlust", color = Bad, fontSize = 10.sp)
+            if (brakeZones.isNotEmpty()) Text("▏ Bremspunkt", color = Warn, fontSize = 10.sp)
+            if (hotspots.isNotEmpty()) Text("● Hotspot", color = Bad, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             Text("GPS-Rohdaten · keine Kartenkacheln", color = TextDim, fontSize = 9.sp)
         }
     }
+}
+
+private fun nearestIndex(points: List<TrackSample>, distance: Float): Int {
+    var best = 0
+    var bestDelta = Float.MAX_VALUE
+    points.forEachIndexed { index, sample ->
+        val delta = abs(sample.distanceM - distance)
+        if (delta < bestDelta) {
+            bestDelta = delta
+            best = index
+        }
+    }
+    return best
 }

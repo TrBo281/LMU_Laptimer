@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ fun AnalysisScreen(repo: Repo, refresh: Int) {
     var laps by remember { mutableStateOf<List<LapRow>>(emptyList()) }
     var selectedCar by remember { mutableStateOf("alle") }
     var condition by remember { mutableStateOf("alle") }
+    var trackForMap by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(refresh) {
         tracks = withContext(Dispatchers.IO) { repo.tracks() }
@@ -78,6 +80,12 @@ fun AnalysisScreen(repo: Repo, refresh: Int) {
     val bestS3 = remember(valid) { valid.mapNotNull { it.sector3Ms }.minOrNull() }
     val theoretical = if (bestS1 != null && bestS2 != null && bestS3 != null) bestS1 + bestS2 + bestS3 else null
 
+    val mapTrack = trackForMap
+    if (mapTrack != null) {
+        TrackMapScreen(repo = repo, track = mapTrack, onBack = { trackForMap = null })
+        return
+    }
+
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
@@ -112,6 +120,27 @@ fun AnalysisScreen(repo: Repo, refresh: Int) {
                                 selectedLabelColor = Bg,
                             ),
                         )
+                    }
+                }
+            }
+
+            item {
+                Panel(Modifier.fillMaxWidth()) {
+                    Label("Streckenkarte")
+                    Text(
+                        "Form, Bremszonen und wiederkehrender Zeitverlust – gelernt aus deinen eigenen Runden.",
+                        fontSize = 11.sp,
+                        color = TextDim,
+                    )
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        tracks.forEach { name ->
+                            TextButton(onClick = { trackForMap = name }) {
+                                Text("$name ›", fontSize = 11.sp, color = Cyan)
+                            }
+                        }
                     }
                 }
             }

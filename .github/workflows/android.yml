@@ -1,0 +1,56 @@
+name: App-Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  unit-tests:
+    name: Unit-Tests und Debug-APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Die Runner bringen das SDK mit. Die setup-android-Action scheiterte
+      # beim Akzeptieren der Lizenzen, deshalb hier direkt mit sdkmanager.
+      - name: Android SDK bereitstellen
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "SDK=$SDK"
+          TOOLS="$(ls -d "$SDK"/cmdline-tools/*/bin 2>/dev/null | head -1)"
+          if [ -z "$TOOLS" ]; then
+            echo "Kein sdkmanager gefunden, AGP lädt fehlende Pakete selbst."
+            exit 0
+          fi
+          export PATH="$TOOLS:$PATH"
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          if sdkmanager --list 2>/dev/null | grep -q "platforms;android-37"; then
+            sdkmanager "platforms;android-37" > /dev/null 2>&1 || true
+          else
+            echo "platforms;android-37 ist nicht gelistet, AGP lädt es selbst."
+          fi
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # gradlew liegt im Repo ohne Ausführungsrecht (100644), deshalb bash davor.
+      - name: Unit-Tests
+        run: bash gradlew :app:testDebugUnitTest --stacktrace
+        working-directory: android
+
+      - name: Debug-APK bauen
+        run: bash gradlew :app:assembleDebug --stacktrace
+        working-directory: android
+
+      - name: Testbericht hochladen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testbericht
+          path: android/app/build/reports/tests/
+          if-no-files-found: ignore

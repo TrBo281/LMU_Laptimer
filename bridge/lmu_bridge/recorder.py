@@ -14,7 +14,7 @@ import uuid
 from collections import deque
 from datetime import datetime, timezone
 
-from .laps import build_lap
+from .laps import build_lap, lap_median_s
 from .models import Conditions, Frame, LiveSnapshot, SessionSummary, SessionEvent, WheelLive, classify_flag
 from .store import Store
 
@@ -58,6 +58,9 @@ class Recorder:
         self._last_damage = 0.0
         self._any_invalid = False
         self._last_frame_at = 0.0
+        self._last_et = 0.0
+        self._last_remaining_s = 0.0
+        self._restarts = 0
         self._last_frame: Frame | None = None
         self._frames_received = 0
         self._laps_captured = 0
@@ -119,6 +122,10 @@ class Recorder:
             self._frame_seq += 1
             self._last_frame_at = now
             self._last_frame = frame
+            previous_et = self._last_et
+            previous_remaining = self._last_remaining_s
+            self._last_et = frame.et
+            self._last_remaining_s = frame.session_time_remaining_s
             if self._capture is not None:
                 try:
                     self._capture.write(frame)
@@ -134,17 +141,18 @@ class Recorder:
                 self._open_session(frame)
                 return
 
+            if frame.lap_number < self._lap_number or self._restarted(frame, previous_et, previous_remaining):
+                # A restart keeps the session: pit stops, stints and the archive
+                # stay one record. A real new session changes track, car or type
+                # and is handled above.
+                self._handle_restart(frame)
+                return
+
             self._track_stint(frame)
             self._track_events(frame)
 
             if frame.lap_number > self._lap_number:
                 self._complete_lap(frame)
-                return
-
-            if frame.lap_number < self._lap_number:
-                # Session restarted (new session, replay, garage reset).
-                self._close_session()
-                self._open_session(frame)
                 return
 
             self._lap_frames.append(frame)
@@ -217,6 +225,54 @@ class Recorder:
             self._stint_start_lap = frame.lap_number
         self._was_in_pits = frame.in_pits
 
+    def _restarted(self, frame: Frame, previous_et: float, previous_remaining: float) -> bool:
+        """True when the same session started again, e.g. after a race restart.
+
+        LMU resets the lap counter and the elapsed time when the server restarts
+        the session, or on a garage reload. Track, car and session type stay the
+        same; those changes are a new session and close the record instead.
+        """
+        session = self._session
+        if session is None:
+            return False
+        if frame.track != session.track or frame.session_type != session.session_type:
+            return False
+        if frame.car and session.car and frame.car != session.car:
+            return False
+        if frame.lap_number > self._lap_number:
+            return False
+        if previous_et > 5.0 and frame.et + 1.0 < previous_et:
+            return True
+        if (
+            previous_remaining > 0
+            and frame.session_time_remaining_s > previous_remaining + 60.0
+        ):
+            return True
+        return False
+
+    def _handle_restart(self, frame: Frame) -> None:
+        """Reset the lap tracking but keep the session, stints and pit stops."""
+        if self._session is None:
+            return
+        self._restarts += 1
+        self._append_event(
+            frame,
+            "restart",
+            f"Session neu gestartet (nach Runde {self._lap_number})",
+        )
+        logger.info("Session %s restarted at lap %s", self._session.id, self._lap_number)
+        self._lap_frames = deque(maxlen=MAX_LAP_FRAMES)
+        self._lap_number = frame.lap_number
+        self._lap_start_et = frame.et
+        self._lap_started_at = datetime.now(timezone.utc)
+        self._lap_started_in_pits = frame.in_pits
+        # The car sits in the garage after a restart: this is not a pit stop.
+        self._pit_entry_et = None
+        self._was_in_pits = frame.in_pits
+        self._stint_start_et = frame.et
+        self._stint_start_lap = frame.lap_number
+        self._any_invalid = frame.invalid
+
     def _session_changed(self, frame: Frame) -> bool:
         session = self._session
         if session is None:
@@ -253,14 +309,20 @@ class Recorder:
                     out_lap=lap_started_in_pits,
                     in_lap=frame.in_pits,
                     stint_number=self._stint_number,
+                    median_lap_s=lap_median_s(self._session.laps),
                 )
-                if self._any_invalid or frame.invalid:
+                if self._any_invalid and "invalidated" not in summary.invalid_reasons:
+                    summary.invalid_reasons.append("invalidated")
                     summary.valid = False
                 self._append_event(
                     frame,
                     "lap",
                     f"Runde {summary.lap_number + 1}: {summary.lap_time_ms / 1000:.3f} s"
-                    + ("" if summary.valid else " (ungültig)"),
+                    + (
+                        ""
+                        if summary.valid
+                        else " (" + ", ".join(summary.invalid_reasons) + ")"
+                    ),
                 )
                 self.store.add_lap(self._session, summary, samples)
                 self._laps_captured += 1
@@ -479,4 +541,5 @@ class Recorder:
                 if self._last_frame_at
                 else None,
                 "capture_file": str(getattr(self._capture, "path", "")),
+                "restarts": self._restarts,
             }

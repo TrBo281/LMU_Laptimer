@@ -35,6 +35,8 @@ import com.lmulaptimer.data.Repo
 import com.lmulaptimer.data.SessionRow
 import com.lmulaptimer.data.formatClock
 import com.lmulaptimer.data.formatLapTime
+import com.lmulaptimer.data.markedReasons
+import com.lmulaptimer.data.reasonShort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -400,6 +402,15 @@ private fun LapCard(lap: LapRow, isBest: Boolean, onClick: () -> Unit) {
                     }
                     if (lap.outLap) {
                         Text("  OUT", fontSize = 10.sp, color = Warn, fontWeight = FontWeight.Bold)
+                    }
+                    val reasons = lap.markedReasons()
+                    if (reasons.isNotEmpty()) {
+                        Text(
+                            "  " + reasons.take(2).joinToString(" · ") { reasonShort(it) },
+                            fontSize = 10.sp,
+                            color = if (lap.valid) Warn else Bad,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                     if (lap.isReference) {
                         Text("  REF", fontSize = 10.sp, color = Cyan, fontWeight = FontWeight.Bold)

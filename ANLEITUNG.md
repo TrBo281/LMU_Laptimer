@@ -217,6 +217,23 @@ startet der Wächter keine zweite.
   den Fortschrittsverlauf pro Strecke und Fahrzeug.
 - **Renningenieur:** Die Zeile **FUNK** im Bridge-Fenster zeigt den wichtigsten
   Live-Hinweis – Tank, VE, Reifen, Flagge, Boxenfenster, Delta oder Bestzeit.
+- **Rundenqualität:** Die Bridge prüft jede Runde und nennt den Grund, wenn
+  sie nicht zählt: ungültig laut LMU, Teleport oder Reset, Boxenfahrt,
+  Gelbphase, Ausreißer nach vorn oder hinten. Nur gültige Runden zählen für
+  Bestzeiten, Prognose und Stint-Vergleich. Die App zeigt die Gründe an der Runde
+  und holt sie beim nächsten Abgleich einmalig für alte Runden nach.
+  Runden aus der Zeit davor bekommen über `backfill_reasons.cmd` die
+  sicheren Gründe **RESET** und **UNVOLLST.**; danach die Bridge neu starten.
+- **Neustart der Session:** Startet das Rennen neu oder geht es zurück in die
+  Garage, bleibt es eine Session. Die Bridge schreibt **Session neu
+  gestartet** in die Ereignisse; Boxenstopps und Stint-Nummer bleiben
+  erhalten.
+- **Sicherung:** Im Bridge-Tab sichert die App ihr Archiv einmal pro Tag
+  selbst in den App-Ordner. Die letzten 7 Kopien bleiben. **Jetzt sichern**
+  schreibt sofort eine Kopie, **Prüfen** zeigt, was in einer Kopie steckt.
+- **Streckenkarte:** Im Analyse-Tab. Form, Bremszonen und die drei Stellen
+  mit dem größten wiederkehrenden Zeitverlust, gelernt aus deinen Runden
+  mit Telemetrie. Antippen eines Hotspots markiert die Stelle auf der Karte.
 - **Flaggen-Tab:** Zeigt die aktuelle LMU-Flagge groß auf einem eigenen
   Dashboard, dazu die drei Sektoren, Blau-, Unter-Gelb- und FCY-Status.
 - **Alarme:** Fuel, VE, Reifendruck und Bremstemperaturen werden farbig
@@ -300,6 +317,7 @@ LMU_Laptimer\
     start_demo.cmd          ohne LMU starten
     start_lmu.cmd           mit LMU starten
     probe.cmd               LMU-Telemetrie prüfen
+    backfill_reasons.cmd     Gründe für alte Runden nachtragen
     data\sessions\          aufgezeichnete Sessions
     data\bridge_token.txt   Pairing-Token
   android\
@@ -316,7 +334,6 @@ Diese Punkte aus dem Konzept sind bewusst noch offen:
 
 - Tray-Symbol (die Bridge läuft im Konsolenfenster; Autostart über
   `autostart_ein.cmd`)
-- gelernte Streckenkarte mit Hotspots
 - DuckDB-Import der LMU-1.2-Aufzeichnungen
 - Hue-Flaggenlampe (benötigt Hue Bridge und App-Key)
 - Realer Rig-Test von Sektorreihenfolge, Flaggen, Reifenwerten und

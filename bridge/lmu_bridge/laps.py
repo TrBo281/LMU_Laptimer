@@ -6,14 +6,106 @@ import math
 import uuid
 from bisect import bisect_left
 from datetime import datetime, timezone
+from statistics import median
 
 from .models import Conditions, Frame, LapSamples, LapSummary
+
+# A lap shorter than this share of the session median is a glitch, not a lap.
+SHORT_LAP_FACTOR = 0.6
+# A lap longer than this share of the median is a slow lap (spin, tow).
+SLOW_LAP_FACTOR = 1.5
+# Distance jumps that no car can drive: a reset, a teleport or a tow.
+MAX_DIST_DROP_M = 50.0
+MAX_DIST_JUMP_M = 1500.0
+MIN_LAP_FRAMES = 5
+# Reasons that make a lap unusable for best laps and analysis.
+HARD_REASONS = frozenset({"invalidated", "teleport", "incomplete", "short"})
 
 
 def _ms(value: float) -> int | None:
     if value <= 0:
         return None
     return int(round(value * 1000))
+
+
+def lap_median_s(laps: list[LapSummary]) -> float | None:
+    """Median lap time of the usable laps, or None while there are too few."""
+    times = sorted(
+        lap.lap_time_ms / 1000.0
+        for lap in laps
+        if lap.valid and not lap.out_lap and lap.lap_time_ms > 0
+    )
+    if len(times) < 3:
+        return None
+    return median(times)
+
+
+def distance_jump(distances: list[float]) -> bool:
+    """True when consecutive lap distances jump, so the car was moved."""
+    previous = None
+    for distance in distances:
+        if previous is not None:
+            if distance < previous - MAX_DIST_DROP_M:
+                return True
+            if distance > previous + MAX_DIST_JUMP_M:
+                return True
+        previous = distance
+    return False
+
+
+def trace_teleported(distances: list[float]) -> bool:
+    """The one jump rule for a whole lap: live frames and stored samples.
+
+    A lap always ends past the line, where the distance starts again at 0.
+    That closing point is not a jump, so it is dropped before the check.
+    Callers pass the raw per-lap distances and need no rule of their own.
+    """
+    if len(distances) > 1:
+        distances = distances[:-1]
+    return distance_jump(distances)
+
+
+def lap_quality(
+    frames: list[Frame],
+    *,
+    lap_time_s: float,
+    out_lap: bool = False,
+    in_lap: bool = False,
+    median_lap_s: float | None = None,
+) -> list[str]:
+    """Name the reasons why a lap is unusable, slow or special.
+
+    The list is data for the app, the report and the coach. The rule which
+    reasons invalidate a lap lives in ``HARD_REASONS`` in one place only.
+    """
+    reasons: list[str] = []
+    if out_lap:
+        reasons.append("out_lap")
+    if in_lap:
+        reasons.append("in_lap")
+    if any(frame.invalid for frame in frames):
+        reasons.append("invalidated")
+    if not out_lap and not in_lap and any(frame.in_pits for frame in frames):
+        reasons.append("pit_lane")
+    if any(
+        frame.under_yellow or frame.game_phase == 6 or any(frame.sector_flags)
+        for frame in frames
+    ):
+        reasons.append("yellow")
+    if trace_teleported([frame.lap_dist for frame in frames]):
+        reasons.append("teleport")
+    if len(frames) < MIN_LAP_FRAMES:
+        reasons.append("incomplete")
+    if median_lap_s and median_lap_s > 0 and lap_time_s > 0:
+        if lap_time_s < median_lap_s * SHORT_LAP_FACTOR:
+            reasons.append("short")
+        elif lap_time_s > median_lap_s * SLOW_LAP_FACTOR:
+            reasons.append("slow")
+    return reasons
+
+
+def lap_is_valid(reasons: list[str]) -> bool:
+    return not HARD_REASONS.intersection(reasons)
 
 
 def build_lap(
@@ -28,6 +120,7 @@ def build_lap(
     in_lap: bool = False,
     stint_number: int = 1,
     lap_id: str | None = None,
+    median_lap_s: float | None = None,
 ) -> tuple[LapSummary, LapSamples]:
     """Turn the frames captured between two line crossings into a lap record."""
     if not frames:
@@ -43,7 +136,14 @@ def build_lap(
     s2 = max(s2_total - s1, 0.0) if s2_total else 0.0
     s3 = max(lap_time_s - s2_total, 0.0) if s2_total else max(lap_time_s - s1 - s2, 0.0)
 
-    valid = (not last.invalid) and lap_time_s > 0
+    reasons = lap_quality(
+        frames,
+        lap_time_s=lap_time_s,
+        out_lap=out_lap,
+        in_lap=in_lap,
+        median_lap_s=median_lap_s,
+    )
+    valid = lap_is_valid(reasons) and lap_time_s > 0
     top_speed = max(f.speed_kmh for f in frames)
     avg_speed = sum(f.speed_kmh for f in frames) / len(frames)
 
@@ -66,6 +166,7 @@ def build_lap(
         valid=valid,
         out_lap=out_lap,
         in_lap=in_lap,
+        invalid_reasons=reasons,
         stint_number=stint_number,
         started_at=started_at,
         car=first.car,

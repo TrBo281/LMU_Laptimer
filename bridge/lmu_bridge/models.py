@@ -233,6 +233,7 @@ class LapSummary(BaseModel):
     valid: bool = True
     out_lap: bool = False
     in_lap: bool = False
+    invalid_reasons: list[str] = Field(default_factory=list)
     stint_number: int = 1
     started_at: datetime = Field(default_factory=utcnow)
     car: str = ""

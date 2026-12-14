@@ -42,8 +42,27 @@ class AutoSyncWorker(appContext: Context, params: WorkerParameters) :
     }
 }
 
+/**
+ * Writes one daily safety copy of the archive. Runs even without a bridge, so
+ * it never needs a network constraint.
+ */
+class BackupWorker(appContext: Context, params: WorkerParameters) :
+    CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val repo = Repo(applicationContext)
+        if (!repo.autoBackup) return Result.success()
+        return runCatching {
+            BackupAuto.write(BackupAuto.directory(applicationContext.filesDir)) { stream ->
+                repo.exportFullBackup(stream)
+            }
+        }.fold({ Result.success() }, { Result.retry() })
+    }
+}
+
 object AutoSync {
     private const val UNIQUE_PERIODIC = "lmu_auto_sync"
+    private const val UNIQUE_BACKUP = "lmu_auto_backup"
     private const val UNIQUE_NOW = "lmu_auto_sync_now"
     private const val CHANNEL_ID = "lmu_auto_sync"
     private const val NOTIFICATION_ID = 8756
@@ -74,6 +93,21 @@ object AutoSync {
     fun cancel(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_PERIODIC)
         WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_NOW)
+    }
+
+    fun scheduleBackup(context: Context) {
+        val request = PeriodicWorkRequestBuilder<BackupWorker>(24, TimeUnit.HOURS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            UNIQUE_BACKUP,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request,
+        )
+    }
+
+    fun cancelBackup(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_BACKUP)
     }
 
     private fun networkConstraints(): Constraints =

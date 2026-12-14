@@ -3,7 +3,7 @@
 Native Android-App für **Le Mans Ultimate** mit Desktop-Bridge: Bestzeiten-Archiv,
 Rennstrategie-Rechner, Live-Dashboard und Analyse – ohne Cloud, ohne Account.
 
-**Version 1.1.0** – Stand Dezember 2026
+**Version 1.2.0** – Stand Dezember 2026
 
 ```
 LMU (Windows)
@@ -72,10 +72,44 @@ Die Bridge zeigt beim Start URL, Pairing-Seite und Token. In der App unter
 | Android: Auto-Sync im Hintergrund (WorkManager) | fertig |
 | Android: Demo-Sessions erkennen und löschen | fertig |
 | Android: Konsistenz + theoretisch beste Runde | fertig |
-| Streckenkarte mit Hotspots | offen |
+| Rundenqualität in Bridge und App (Teleport, Boxenfahrt, Gelb, Ausreisser) | fertig, getestet |
+| Bridge: Neustart der Session ohne neue Session-Datei | fertig, getestet |
+| Bridge: Nachlauf für alte Runden (Reset, unvollständig) | fertig, getestet |
+| Android: Streckenkarte pro Strecke mit Bremszonen und Hotspots | fertig, auf dem Handy nicht angesehen |
+| Android: tägliche Sicherung (7 Kopien) mit Prüfung | fertig, auf dem Handy nicht angesehen |
+| CI: Bridge-Tests und App-Tests bei jedem Push, APK am Release | fertig, erster Lauf auf GitHub offen |
 | DuckDB-Import (LMU 1.2) | offen |
 | Hue-Flaggenlampe | offen (Hue Bridge + App-Key nötig) |
 
+## Release-Notizen 1.2.0
+
+**Neu**
+
+- **Rundenqualität:** Die Bridge nennt für jede Runde den Grund – ungültig,
+  Reset, Boxenfahrt, Gelbphase, zu kurz, langsam. Die App zeigt die Marke in
+  der Runden-Liste und im Runden-Detail als Pillen.
+- **Neustart der Session:** Ein Renn-Neustart oder der Weg zurück in die Garage
+  bleibt eine Session; Boxenstopps, Stint-Nummer und Archiv bleiben erhalten.
+- **Streckenkarte:** Im Analyse-Tab, pro Strecke gelernt, mit Bremszonen und den
+  drei Stellen mit dem größten wiederkehrenden Zeitverlust.
+- **Sicherung:** Die App sichert ihr Archiv einmal pro Tag in den App-Ordner,
+  sieben Kopien, jede prüfbar.
+- **Nachlauf:** `bridge\backfill_reasons.cmd` ergänzt für alte Runden die
+  sicheren Gründe **RESET** und **UNVOLLST.** aus den gespeicherten Spuren. Der
+  Abgleich holt fehlende Gründe einmalig nach.
+
+**Entwicklung**
+
+- GitHub Actions: Bridge-Tests und App-Unit-Tests bei jedem Push; ein Tag `v*`
+  hängt die Debug-APK an das Release.
+- `tools/check_version.py` prüft, dass README, App und Bridge dieselbe Version
+  tragen.
+- Die App-Datenbank zieht auf Version 9 nach; vorhandene Runden bleiben.
+
+**Versionen**
+
+- App und Bridge zeigen 1.2.0.
+- Der 1.1.0-Stand bleibt als Tag `v1.1.0`.
 ## Release-Notizen 1.1.0
 
 **Neu**
@@ -94,12 +128,23 @@ Die Bridge zeigt beim Start URL, Pairing-Seite und Token. In der App unter
 - App und Bridge zeigen 1.1.0.
 - Der 1.0.0-Stand bleibt als Tag `v1.0.0`.
 
-## Tests
+## Tests und Release
+
+Lokal:
 
 ```powershell
 cd bridge
 .venv\Scripts\python.exe -m pytest tests -q
+
+cd ..\android
+.\gradlew.bat :app:testDebugUnitTest
 ```
+
+Auf GitHub laufen bei jedem Push zwei Jobs: die Bridge-Tests (`pytest`)
+und die App-Unit-Tests (`gradlew :app:testDebugUnitTest`). Ein Tag `v*`
+hängt die Debug-APK automatisch an das Release. Vorher prüft
+`tools/check_version.py`, dass README, App und Bridge dieselbe Version
+tragen.
 
 ## Wichtige Hinweise
 
@@ -110,3 +155,6 @@ cd bridge
 - Die REST-API von LMU ist undokumentiert. Die Bridge behandelt sie als optional.
 - Alles läuft im lokalen WLAN; die Bridge schreibt nur auf ausdrücklichen Aufruf
   in die Registry (Autostart).
+- Rundenqualität und Neustart-Erkennung sind gegen synthetische Frames
+  getestet. Ob LMU beim Renn-Neustart die Zeit wirklich zurücksetzt, zeigt
+  erst ein Lauf am Rig.

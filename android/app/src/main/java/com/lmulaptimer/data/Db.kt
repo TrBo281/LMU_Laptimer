@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
 
-class Db(context: Context) : SQLiteOpenHelper(context, "lmu_laptimer.db", null, 8) {
+class Db(context: Context) : SQLiteOpenHelper(context, "lmu_laptimer.db", null, 9) {
 
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
@@ -63,7 +63,8 @@ class Db(context: Context) : SQLiteOpenHelper(context, "lmu_laptimer.db", null, 
                 grip INTEGER NOT NULL DEFAULT 0,
                 isReference INTEGER NOT NULL DEFAULT 0,
                 stintNumber INTEGER NOT NULL DEFAULT 1,
-                inLap INTEGER NOT NULL DEFAULT 0
+                inLap INTEGER NOT NULL DEFAULT 0,
+                invalidReasons TEXT NOT NULL DEFAULT '[]'
             )
             """.trimIndent()
         )
@@ -128,6 +129,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "lmu_laptimer.db", null, 
         }
         if (oldVersion < 8) {
             db.execSQL("ALTER TABLE sessions ADD COLUMN eventsJson TEXT NOT NULL DEFAULT '[]'")
+        }
+        if (oldVersion < 9) {
+            // Existing laps keep their data; the new column starts empty.
+            db.execSQL("ALTER TABLE laps ADD COLUMN invalidReasons TEXT NOT NULL DEFAULT '[]'")
         }
         if (oldVersion < 7) {
             db.execSQL("ALTER TABLE laps ADD COLUMN inLap INTEGER NOT NULL DEFAULT 0")
@@ -221,6 +226,38 @@ class Db(context: Context) : SQLiteOpenHelper(context, "lmu_laptimer.db", null, 
         ).use { cursor ->
             buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) }
         }
+
+    /** Laps of a session that were stored before the reason list existed. */
+    fun lapIdsWithoutReasons(sessionId: String): Set<String> =
+        readableDatabase.rawQuery(
+            """
+            SELECT id FROM laps
+            WHERE sessionId = ?
+              AND (invalidReasons IS NULL OR invalidReasons = '' OR invalidReasons = '[]')
+            """.trimIndent(),
+            arrayOf(sessionId),
+        ).use { cursor -> buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+
+    /**
+     * Writes only the reason column. Reference marks, setup links and every
+     * other value of the row stay untouched.
+     */
+    fun updateLapReasons(reasons: Map<String, List<String>>) {
+        if (reasons.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            reasons.forEach { (lapId, codes) ->
+                val values = ContentValues().apply {
+                    put("invalidReasons", JSONArray(codes).toString())
+                }
+                db.update("laps", values, "id = ?", arrayOf(lapId))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
 
     fun referenceLapIds(sessionId: String): Set<String> =
         readableDatabase.rawQuery(
@@ -576,7 +613,26 @@ class Db(context: Context) : SQLiteOpenHelper(context, "lmu_laptimer.db", null, 
         isReference = getInt(getColumnIndexOrThrow("isReference")) == 1,
         stintNumber = getInt(getColumnIndexOrThrow("stintNumber")),
         inLap = getInt(getColumnIndexOrThrow("inLap")) == 1,
+        invalidReasons = parseReasons(
+            getColumnIndexOrThrow("invalidReasons").let { if (isNull(it)) "" else getString(it) },
+        ),
     )
+
+    private fun parseReasons(raw: String): List<String> = try {
+        if (raw.isBlank()) {
+            emptyList()
+        } else {
+            val array = JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val code = array.optString(index, "")
+                    if (code.isNotBlank()) add(code)
+                }
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
 
     private fun SessionRow.toValues() = ContentValues().apply {
         put("id", id)
@@ -649,5 +705,6 @@ class Db(context: Context) : SQLiteOpenHelper(context, "lmu_laptimer.db", null, 
         put("isReference", if (isReference) 1 else 0)
         put("stintNumber", stintNumber)
         put("inLap", if (inLap) 1 else 0)
+        put("invalidReasons", JSONArray(invalidReasons).toString())
     }
 }

@@ -71,6 +71,7 @@ object BackupCodec {
                         put("valid", lap.valid)
                         put("out_lap", lap.outLap)
                         put("in_lap", lap.inLap)
+                        put("invalid_reasons", JSONArray(lap.invalidReasons))
                         put("stint_number", lap.stintNumber)
                         put("fuel_used_l", lap.fuelUsedL)
                         put("ve_used", lap.veUsed)

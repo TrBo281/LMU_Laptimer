@@ -52,9 +52,68 @@ data class LapRow(
     val isReference: Boolean = false,
     val stintNumber: Int = 1,
     val inLap: Boolean = false,
+    val invalidReasons: List<String> = emptyList(),
 ) {
     /** LMU reports rain and average path wetness separately; either means wet. */
     val wet: Boolean get() = rain > 0.05 || wetness > 0.05
+}
+
+/**
+ * Lap ids from [localIds] that get a reason list from the bridge payload.
+ *
+ * Only laps already stored locally are touched, and only non-empty lists are
+ * taken: a bridge without the field must not overwrite anything.
+ */
+fun reasonUpdates(localIds: Set<String>, bridgeLaps: JSONArray): Map<String, List<String>> {
+    if (localIds.isEmpty()) return emptyMap()
+    val updates = LinkedHashMap<String, List<String>>()
+    for (index in 0 until bridgeLaps.length()) {
+        val lap = bridgeLaps.optJSONObject(index) ?: continue
+        val id = lap.optString("id", "")
+        if (id !in localIds) continue
+        val reasons = lap.optJSONArray("invalid_reasons")?.let { array ->
+            buildList {
+                for (reasonIndex in 0 until array.length()) {
+                    val code = array.optString(reasonIndex, "")
+                    if (code.isNotBlank()) add(code)
+                }
+            }
+        }.orEmpty()
+        if (reasons.isNotEmpty()) updates[id] = reasons
+    }
+    return updates
+}
+
+/** Reason codes already shown by their own mark (INVALID, OUT, IN). */
+fun LapRow.markedReasons(): List<String> =
+    invalidReasons.filterNot { it == "invalidated" || it == "out_lap" || it == "in_lap" }
+
+/** German label for a reason code from the bridge. */
+fun reasonLabel(code: String): String = when (code) {
+    "invalidated" -> "LMU ungültig"
+    "teleport" -> "Reset oder Teleport"
+    "incomplete" -> "unvollständige Daten"
+    "short" -> "zu kurz für eine Runde"
+    "slow" -> "langsam"
+    "pit_lane" -> "Boxenfahrt"
+    "yellow" -> "Gelbphase"
+    "out_lap" -> "Outlap"
+    "in_lap" -> "Inlap"
+    else -> code
+}
+
+/** Very short form for badges in the lap list. */
+fun reasonShort(code: String): String = when (code) {
+    "invalidated" -> "INVALID"
+    "teleport" -> "RESET"
+    "incomplete" -> "UNVOLLST."
+    "short" -> "ZU KURZ"
+    "slow" -> "LANGSAM"
+    "pit_lane" -> "BOX"
+    "yellow" -> "GELB"
+    "out_lap" -> "OUT"
+    "in_lap" -> "IN"
+    else -> code.uppercase()
 }
 
 data class PersonalBest(
@@ -178,7 +237,12 @@ data class Live(
     val penalties: Int = 0,
 )
 
-data class SyncResult(val sessions: Int, val laps: Int, val error: String?)
+data class SyncResult(
+    val sessions: Int,
+    val laps: Int,
+    val error: String?,
+    val reasons: Int = 0,
+)
 
 fun formatLapTime(ms: Long?): String {
     if (ms == null || ms <= 0L) return "–"
@@ -406,5 +470,13 @@ fun parseLap(json: JSONObject, fallbackTrack: String, fallbackCar: String, fallb
         isReference = json.optBoolean("reference", false),
         stintNumber = json.optInt("stint_number", 1),
         inLap = json.optBoolean("in_lap", false),
+        invalidReasons = json.optJSONArray("invalid_reasons")?.let { array ->
+            buildList {
+                for (index in 0 until array.length()) {
+                    val code = array.optString(index, "")
+                    if (code.isNotBlank()) add(code)
+                }
+            }
+        } ?: emptyList(),
     )
 }

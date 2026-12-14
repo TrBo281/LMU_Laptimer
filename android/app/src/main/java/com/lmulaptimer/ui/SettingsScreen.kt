@@ -51,6 +51,8 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.lmulaptimer.BuildConfig
 import com.lmulaptimer.data.AutoSync
+import com.lmulaptimer.data.BackupAuto
+import com.lmulaptimer.data.BackupFile
 import com.lmulaptimer.data.DemoCandidates
 import com.lmulaptimer.data.Repo
 import com.lmulaptimer.data.discoverBridge
@@ -71,6 +73,9 @@ fun SettingsScreen(
     var url by remember { mutableStateOf(repo.baseUrl) }
     var token by remember { mutableStateOf(repo.token) }
     var autoSync by remember { mutableStateOf(repo.autoSync) }
+    var autoBackup by remember { mutableStateOf(repo.autoBackup) }
+    var backups by remember { mutableStateOf<List<BackupFile>>(emptyList()) }
+    var backupStatus by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var storedLaps by remember { mutableIntStateOf(0) }
@@ -264,9 +269,15 @@ fun SettingsScreen(
         cacheBytes = withContext(Dispatchers.IO) { repo.cachedSampleBytes() }
     }
 
+    suspend fun refreshBackups() {
+        val dir = BackupAuto.directory(context.filesDir)
+        backups = withContext(Dispatchers.IO) { BackupAuto.list(dir) }
+    }
+
     LaunchedEffect(Unit) {
         refreshArchive()
         refreshStorage()
+        refreshBackups()
         val hue = repo.hueConfig()
         if (hue != null) {
             hueHost = hue.optString("bridge_ip", "")
@@ -368,7 +379,7 @@ fun SettingsScreen(
                     scope.launch {
                         val result = repo.sync()
                         refreshArchive()
-                        status = when {
+                        status = (when {
                             result.error != null -> result.error
                             result.sessions == 0 && result.laps == 0 ->
                                 "Alles aktuell – keine neuen Runden."
@@ -379,6 +390,10 @@ fun SettingsScreen(
                                 "1 Session, 1 Runde importiert."
                             result.sessions == 1 -> "1 Session, ${result.laps} Runden importiert."
                             else -> "${result.sessions} Sessions, ${result.laps} Runden importiert."
+                        }) + if (result.reasons > 0) {
+                            " Gründe für ${result.reasons} Runden nachgetragen."
+                        } else {
+                            ""
                         }
                         busy = false
                         onSynced()
@@ -529,6 +544,103 @@ fun SettingsScreen(
                     Text("Backup laden", fontSize = 12.sp)
                 }
             }
+        }
+
+        Panel(Modifier.fillMaxWidth()) {
+            Label("Sicherung")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Switch(
+                    checked = autoBackup,
+                    onCheckedChange = { value ->
+                        autoBackup = value
+                        repo.autoBackup = value
+                        if (value) AutoSync.scheduleBackup(context) else AutoSync.cancelBackup(context)
+                        backupStatus = if (value) {
+                            "Tägliche Sicherung eingeschaltet."
+                        } else {
+                            "Tägliche Sicherung ausgeschaltet."
+                        }
+                    },
+                )
+                Column(Modifier.weight(1f)) {
+                    Text("Täglich sichern", fontSize = 13.sp, color = TextMain)
+                    Text(
+                        "Einmal pro Tag schreibt die App das ganze Archiv als ZIP in ihren eigenen Ordner. Die letzten " +
+                            "${BackupAuto.KEEP} Sicherungen bleiben.",
+                        fontSize = 10.sp,
+                        color = TextDim,
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        val written = withContext(Dispatchers.IO) {
+                            runCatching {
+                                BackupAuto.write(BackupAuto.directory(context.filesDir)) { stream ->
+                                    repo.exportFullBackup(stream)
+                                }
+                            }.getOrNull()
+                        }
+                        backupStatus = if (written != null) {
+                            "Gesichert: ${written.name} (${fmtSize(written.sizeBytes)})"
+                        } else {
+                            "Sicherung konnte nicht geschrieben werden."
+                        }
+                        refreshBackups()
+                        busy = false
+                    }
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Jetzt sichern", fontSize = 12.sp)
+            }
+            if (backups.isEmpty()) {
+                Text("Noch keine Sicherung auf dem Handy.", fontSize = 11.sp, color = TextDim)
+            } else {
+                Text("Sicherungen auf dem Handy:", fontSize = 11.sp, color = TextDim)
+                backups.forEach { entry ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Mono(entry.name, size = 11.sp, color = TextMain, modifier = Modifier.weight(1f))
+                        Text(fmtSize(entry.sizeBytes), fontSize = 10.sp, color = TextDim)
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    val check = withContext(Dispatchers.IO) { BackupAuto.verify(entry.file) }
+                                    backupStatus = if (check.ok) {
+                                        "${entry.name}: ${check.sessions} Sessions, ${check.laps} Runden, " +
+                                            "${check.setups} Setups, ${check.samples} Sample-Dateien."
+                                    } else {
+                                        "${entry.name}: nicht lesbar – ${check.error}"
+                                    }
+                                    busy = false
+                                }
+                            },
+                        ) {
+                            Text("Prüfen", fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            if (backupStatus.isNotBlank()) {
+                Text(backupStatus, fontSize = 11.sp, color = TextMain)
+            }
+            Text(
+                "Die Sicherung liegt im App-Ordner. Für ein zweites Gerät zusätzlich Vollbackup auf einen Speicherort " +
+                    "deiner Wahl legen.",
+                fontSize = 10.sp,
+                color = TextDim,
+            )
         }
 
         Panel(Modifier.fillMaxWidth()) {
@@ -961,6 +1073,12 @@ private fun SettingField(
 
 private fun fmtMb(bytes: Long): String =
     String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+
+private fun fmtSize(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> fmtMb(bytes)
+    bytes >= 1024L -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
+    else -> "$bytes B"
+}
 
 private fun makeQr(text: String, size: Int = 480): Bitmap? = try {
     val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size)

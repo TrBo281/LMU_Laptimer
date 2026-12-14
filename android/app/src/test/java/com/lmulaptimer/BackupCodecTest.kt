@@ -112,4 +112,43 @@ class BackupCodecTest {
         assertEquals("Le Mans Low Drag", restoredSetup.name)
         assertEquals(1_700_000_300_000L, restoredSetup.updatedAt)
     }
+
+    @Test
+    fun jsonRoundtripKeepsInvalidReasons() {
+        val lapWithReasons = lap.copy(valid = false, invalidReasons = listOf("teleport", "yellow"))
+        val json = BackupCodec.encode(
+            sessions = listOf(session),
+            lapsBySession = mapOf(session.id to listOf(lapWithReasons)),
+            setups = emptyList(),
+        )
+
+        val lapJson = JSONObject(json).getJSONArray("sessions").getJSONObject(0)
+            .getJSONArray("laps").getJSONObject(0)
+        val reasonsJson = lapJson.getJSONArray("invalid_reasons")
+        assertEquals(2, reasonsJson.length())
+        assertEquals("teleport", reasonsJson.getString(0))
+
+        val restored = BackupCodec.decode(json)
+        val restoredLap = restored.lapsBySession[restored.sessions.single().id]!!.single()
+        assertEquals(listOf("teleport", "yellow"), restoredLap.invalidReasons)
+        assertEquals(false, restoredLap.valid)
+    }
+
+    @Test
+    fun backupWithoutReasonsStillDecodes() {
+        // Old backups have no invalid_reasons key: the field must stay empty.
+        val prepared = JSONObject(
+            BackupCodec.encode(
+                sessions = listOf(session),
+                lapsBySession = mapOf(session.id to listOf(lap)),
+                setups = emptyList(),
+            )
+        )
+        prepared.getJSONArray("sessions").getJSONObject(0).getJSONArray("laps")
+            .getJSONObject(0).remove("invalid_reasons")
+
+        val restored = BackupCodec.decode(prepared.toString())
+        val restoredLap = restored.lapsBySession[restored.sessions.single().id]!!.single()
+        assertEquals(emptyList<String>(), restoredLap.invalidReasons)
+    }
 }

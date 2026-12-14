@@ -36,6 +36,8 @@ import com.lmulaptimer.data.Samples
 import com.lmulaptimer.data.formatClock
 import com.lmulaptimer.data.formatDelta
 import com.lmulaptimer.data.formatLapTime
+import com.lmulaptimer.data.markedReasons
+import com.lmulaptimer.data.reasonShort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,6 +108,10 @@ fun LapDetailScreen(repo: Repo, lap: LapRow, trackLaps: List<LapRow>, onBack: ()
             if (!lap.valid) Pill("INVALID", Bad)
             if (lap.outLap) Pill("OUTLAP", Warn)
             if (lap.inLap) Pill("INLAP", Warn)
+            val reasons = lap.markedReasons()
+            reasons.forEach { reason ->
+                Pill(reasonShort(reason), if (lap.valid) Warn else Bad)
+            }
             if (cached) Pill("CACHE", Warn)
             if (lap.valid && !lap.outLap && lap.lapTimeMs > 0) {
                 TextButton(
