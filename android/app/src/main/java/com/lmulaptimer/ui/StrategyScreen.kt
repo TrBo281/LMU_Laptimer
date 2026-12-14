@@ -230,6 +230,8 @@ fun StrategyScreen(repo: Repo) {
     var setupNotes by remember { mutableStateOf("") }
     var setupPayload by remember { mutableStateOf("") }
     var setupCompare by remember { mutableStateOf(false) }
+    var setupSyncing by remember { mutableStateOf(false) }
+    var setupNote by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -566,6 +568,29 @@ fun StrategyScreen(repo: Repo) {
                 TextButton(onClick = { setupCompare = true }, enabled = setups.size >= 2) {
                     Text("A/B", fontSize = 11.sp, color = Cyan)
                 }
+                TextButton(
+                    onClick = {
+                        if (setupSyncing) return@TextButton
+                        setupSyncing = true
+                        setupNote = "Setups werden mit der Bridge abgeglichen …"
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) { repo.syncSetupsWithBridge() }
+                            setups = withContext(Dispatchers.IO) { repo.setups() }
+                            setupSyncing = false
+                            setupNote = if (result.error != null) {
+                                "Setup-Abgleich: ${result.error}"
+                            } else {
+                                "Setup-Abgleich: ${result.pushed} gesendet, ${result.pulled} übernommen."
+                            }
+                        }
+                    },
+                    enabled = repo.baseUrl.isNotBlank() && !setupSyncing,
+                ) {
+                    Text("Bridge-Abgleich", fontSize = 11.sp, color = Cyan)
+                }
+            }
+            setupNote?.let { message ->
+                Text(message, fontSize = 11.sp, color = Lime)
             }
             setups.take(5).forEach { setup ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -658,7 +683,8 @@ fun StrategyScreen(repo: Repo) {
                 }
             }
             Text(
-                "Setups bleiben lokal auf dem Handy und wandern ins Backup.",
+                "Setups bleiben lokal auf dem Handy, wandern ins Backup und lassen sich " +
+                    "per Bridge-Abgleich mit dem PC-Archiv teilen.",
                 fontSize = 10.sp,
                 color = TextDim,
             )

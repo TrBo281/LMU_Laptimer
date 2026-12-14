@@ -79,6 +79,13 @@ class Bridge(private val baseUrl: String, private val token: String) {
 
     fun testHue(): JSONObject? = parse(call("/api/hue/test", post = true)) { JSONObject(it) }
 
+    fun setups(): JSONObject? = parse(call("/api/setups")) { JSONObject(it) }
+
+    fun syncSetups(setups: JSONArray): JSONObject? =
+        parse(call("/api/setups/sync", post = true, body = JSONObject().put("setups", setups))) {
+            JSONObject(it)
+        }
+
     /** Opens the bridge's push feed. The token travels as a query parameter
      *  because that is what the WebSocket endpoint validates. */
     fun openLiveSocket(listener: WebSocketListener): WebSocket? {

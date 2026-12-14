@@ -3,6 +3,8 @@
 Native Android-App für **Le Mans Ultimate** mit Desktop-Bridge: Bestzeiten-Archiv,
 Rennstrategie-Rechner, Live-Dashboard und Analyse – ohne Cloud, ohne Account.
 
+**Version 1.1.0** – Stand Dezember 2026
+
 ```
 LMU (Windows)
   ├─ Shared Memory "LMU_Data"  → 50 Hz Physik (Inputs, Reifen, Fuel, VE)
@@ -43,6 +45,13 @@ Die Bridge zeigt beim Start URL, Pairing-Seite und Token. In der App unter
 | Spool + Ack-Sync, HTTP/WS-API | fertig, getestet |
 | Bridge-Fenster auf dem PC (Live, Tank, Reifen, Speicher, Verknüpfungen) | fertig, lokal gestartet |
 | Sprachansagen (Flaggen, Tank, Bestzeit, Restzeit, Boxenstopp, Strafen) | fertig, Regeln getestet |
+| Bridge: Setup-Archiv mit App-Abgleich, Auto-Zuordnung, Import/Export | fertig, getestet |
+| Bridge: fairer Setup-Vergleich (Filter, Konfidenz, Sicherheitshinweis) | fertig, getestet |
+| Bridge: Kurven-Coaching und Live-Renningenieur | fertig, Regeln getestet, auf dem Rig hörbar/prüfbar |
+| Bridge: Stint-Prognose (Fuel, VE, Reifen, Boxenfenster) | fertig, getestet |
+| Bridge: Session-Bericht als Markdown | fertig, getestet |
+| Bridge: Wetter-Empfehlung (trocken/feucht/nass) | fertig, getestet |
+| Bridge: Fortschrittsverlauf pro Strecke/Fahrzeug | fertig, getestet |
 | Demo-Datenquelle | fertig |
 | Android: 6 Tabs, dunkles Pitwall-Theme, Querformat-Rig-Modus, Nachtmodus | fertig |
 | Android: Sync + SQLite-Archiv, Bestzeiten | fertig |
@@ -54,7 +63,7 @@ Die Bridge zeigt beim Start URL, Pairing-Seite und Token. In der App unter
 | Android: Runden-Detail mit Speed-Trace, Delta-Kurve und Distanz-Heatmap | fertig |
 | Android: Bestzeiten getrennt nach Fahrzeug, Klasse und trocken/nass | fertig |
 | Android: Strategierechner (Fuel+VE, Stints, Stopps, Boxenstopp-Rechner, Archiv-Presets) | fertig |
-| Android: Endurance-Planer + Setup-Log | fertig |
+| Android: Endurance-Planer + Setup-Log, Abgleich mit dem Bridge-Archiv | fertig, APK gebaut |
 | Android: Live-Plan/FCY, Boxenstopp- und Stint-Erkennung | fertig |
 | Android: Timing-Tower aus dem LMU-Scoring-Block | fertig, nur auf dem Rig real prüfbar |
 | Android: Reifenziele + Wetterpanel mit 30-s-Trend | fertig |
@@ -66,6 +75,24 @@ Die Bridge zeigt beim Start URL, Pairing-Seite und Token. In der App unter
 | Streckenkarte mit Hotspots | offen |
 | DuckDB-Import (LMU 1.2) | offen |
 | Hue-Flaggenlampe | offen (Hue Bridge + App-Key nötig) |
+
+## Release-Notizen 1.1.0
+
+**Neu**
+
+- **Setups:** Archiv, Abgleich zur App, Auto-Zuordnung der Stints, Import von
+  `.svm` und JSON, fairer Vergleich mit Filtern, Konfidenz und Sicherheitshinweis.
+- **Werkstatt:** Session-Bericht als Markdown, Stint-Vergleich – auch über zwei
+  Sessions mit gleicher Strecke und gleichem Fahrzeug –, Stint-Prognose für Tank,
+  VE und Reifen, Kurven-Coaching, Wetter-Empfehlung und Fortschritt pro Strecke
+  und Fahrzeug.
+- **Renningenieur:** Zeile **FUNK** mit dem wichtigsten Live-Hinweis.
+- **App:** Strategie und Setup-Log nutzen die neuen Bridge-Daten.
+
+**Versionen**
+
+- App und Bridge zeigen 1.1.0.
+- Der 1.0.0-Stand bleibt als Tag `v1.0.0`.
 
 ## Tests
 

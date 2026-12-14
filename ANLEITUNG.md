@@ -129,11 +129,19 @@ Im Emulator ist der PC unter `http://10.0.2.2:8756` erreichbar. Der Button
    Spiel. Erwartete Ausgabe enthält:
 
    ```json
-   {"mmf": "LMU_Data", "game_version": ..., "num_vehicles": ..., "track": "..."}
+   {
+     "shared_memory": {
+       "mmf": "LMU_Data",
+       "game_version": ...,
+       "num_vehicles": ...,
+       "active_vehicles": ...,
+       "track": "..."
+     }
+   }
    ```
 
-   - „Mapping exists but is empty" → LMU ist nicht auf der Strecke oder
-     schreibt noch keine Telemetrie.
+   - „No telemetry in the shared memory block." → LMU ist nicht auf der
+     Strecke oder schreibt noch keine Telemetrie.
    - „Shared memory unavailable" → LMU läuft nicht oder unter einem anderen
      Windows-Benutzer.
 4. **`start_lmu.cmd`** doppelklicken.
@@ -186,6 +194,29 @@ startet der Wächter keine zweite.
   Zielflagge, Kraftstoff-Restrunden, neue Bestzeit, Restzeit (5 und 1 Minute),
   Boxenstopps und Strafen an. Standardmäßig an; im Bridge-Fenster mit
   **Sprache** oder per `--no-voice` aus.
+- **Setup-Vergleich:** Im Bridge-Fenster **Setups** drücken. Setups anlegen
+  (Werte als `Schlüssel=Wert`), eine Session wählen und die Stints den Setups
+  zuordnen. Der Vergleich zeigt die geänderten Werte und wahlweise die beste
+  Runde oder den ganzen Stint mit Schnitt, Tank, VE und Reifenverschleiß.
+- **Fairer Vergleich:** Vor dem Vergleich Fahrzeug, Strecke, trocken/nass und
+  Mindestrunden filtern. Das Fenster zeigt eine Konfidenz und warnt bei zu
+  wenigen Runden, unterschiedlichen Bedingungen und sicherheitsrelevanten
+  Änderungen (Bremsen, Reifendruck, Flügel, Sturz).
+- **Auto-Zuordnung und Import:** **Auto-Zuordnung** verbindet offene Stints mit
+  dem passenden Setup. **Importieren** liest LMU-Setupdateien (`.svm` oder
+  JSON) und Text mit `Schlüssel=Wert`.
+- **Setup-Abgleich mit dem Handy:** Im Setup-Log der App **Bridge-Abgleich**
+  drücken. Die App lädt ihre Setups zur Bridge und bekommt neue Einträge
+  zurück; nichts wird gelöscht.
+- **Werkstatt:** Im Bridge-Fenster **Werkstatt** öffnen. Dort gibt es den
+  Session-Bericht (als Markdown speicherbar), den Stint-Vergleich zweier Stints
+  – auch aus zwei Sessions mit gleicher Strecke und gleichem Fahrzeug – mit
+  Schnitt, Streuung, Tank, VE und Reifenverschleiß samt Differenz B − A,
+  die Stint-Prognose für Tank,
+  VE und Reifen, das Kurven-Coaching für zwei Runden, die Wetter-Empfehlung und
+  den Fortschrittsverlauf pro Strecke und Fahrzeug.
+- **Renningenieur:** Die Zeile **FUNK** im Bridge-Fenster zeigt den wichtigsten
+  Live-Hinweis – Tank, VE, Reifen, Flagge, Boxenfenster, Delta oder Bestzeit.
 - **Flaggen-Tab:** Zeigt die aktuelle LMU-Flagge groß auf einem eigenen
   Dashboard, dazu die drei Sektoren, Blau-, Unter-Gelb- und FCY-Status.
 - **Alarme:** Fuel, VE, Reifendruck und Bremstemperaturen werden farbig
@@ -290,6 +321,3 @@ Diese Punkte aus dem Konzept sind bewusst noch offen:
 - Hue-Flaggenlampe (benötigt Hue Bridge und App-Key)
 - Realer Rig-Test von Sektorreihenfolge, Flaggen, Reifenwerten und
   Timing-Tower
-
-Die App wurde gebaut, aber auf keinem Gerät gestartet – die erste Sichtprüfung
-machst du mit Schritt 4.

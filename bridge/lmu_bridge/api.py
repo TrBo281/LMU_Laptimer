@@ -14,10 +14,12 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from pydantic import BaseModel, Field
 
 from . import __version__
 from .capture import CaptureWriter, ReplaySource
+from .coaching import coach, engineer_advice
 from .config import Config
 from .demo import DemoSource
 from .discovery import Discovery
@@ -35,14 +37,43 @@ from .models import (
     StorageInfo,
 )
 from .recorder import Recorder
+from .report import SessionReport, build_report
+from .setups import (
+    AutoLinkResult,
+    LinkInput,
+    Setup,
+    SetupArchive,
+    SetupComparison,
+    SetupFilters,
+    SetupInput,
+    SetupStore,
+    auto_link,
+    compare_setups,
+)
+from .setupio import export_setup_text, import_setup_text
 from .store import Store
 from .voice import VoiceService
+from .weather import WeatherPlan, plan_weather
+from .forecast import StintForecast, forecast_stint
+from .progress import ProgressHistory, progress_history
 
 logger = logging.getLogger(__name__)
 
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 _timer_lock = threading.Lock()
 _timer_precise = False
+
+
+class SetupImportInput(BaseModel):
+    text: str = ""
+    name: str = ""
+    car: str = ""
+    track: str = ""
+    filename: str = ""
+
+
+class SetupSyncInput(BaseModel):
+    setups: list[SetupInput] = Field(default_factory=list)
 
 
 def _enable_precise_timers() -> None:
@@ -128,6 +159,7 @@ def create_app(config: Config | None = None) -> FastAPI:
         _enable_precise_timers()
         config.ensure()
         store = Store(config.data_dir)
+        setups = SetupStore(config.data_dir)
         source, source_name, source_detail, source_info = _build_source(config)
         rest = RestClient()
         recorder = Recorder(store, sample_hz=config.sample_hz)
@@ -146,6 +178,7 @@ def create_app(config: Config | None = None) -> FastAPI:
             discovery.start()
         app.state.config = config
         app.state.store = store
+        app.state.setups = setups
         app.state.recorder = recorder
         app.state.source_name = source_name
         app.state.source_detail = source_detail
@@ -383,6 +416,310 @@ code{{background:#1e1e1e;padding:2px 6px;border-radius:4px;color:#b6ff3b}}</styl
             "ve_per_lap": round(sum(ve) / len(ve), 4) if ve else None,
             "ve_per_lap_max": round(max(ve), 4) if ve else None,
         }
+
+    # -- setups ------------------------------------------------------------
+    @app.get("/api/setups", response_model=SetupArchive, dependencies=api_deps)
+    def setup_list(request: Request) -> SetupArchive:
+        archive: SetupStore = request.app.state.setups
+        return SetupArchive(setups=archive.list_setups(), links=archive.links())
+
+    @app.post("/api/setups", response_model=Setup, dependencies=api_deps)
+    def setup_create(payload: SetupInput, request: Request) -> Setup:
+        if not payload.name.strip():
+            raise HTTPException(status_code=400, detail="name is required")
+        setup = request.app.state.setups.save(payload)
+        if setup is None:  # pragma: no cover - create cannot miss an id
+            raise HTTPException(status_code=500, detail="setup not saved")
+        return setup
+
+    @app.put("/api/setups/{setup_id}", response_model=Setup, dependencies=api_deps)
+    def setup_update(setup_id: str, payload: SetupInput, request: Request) -> Setup:
+        if not payload.name.strip():
+            raise HTTPException(status_code=400, detail="name is required")
+        setup = request.app.state.setups.save(payload, setup_id)
+        if setup is None:
+            raise HTTPException(status_code=404, detail="setup not found")
+        return setup
+
+    @app.delete("/api/setups/link", dependencies=api_deps)
+    def setup_unlink(session_id: str, stint_number: int, request: Request) -> dict:
+        removed = request.app.state.setups.unlink(session_id, stint_number)
+        if not removed:
+            raise HTTPException(status_code=404, detail="link not found")
+        return {"ok": True, "session_id": session_id, "stint_number": stint_number}
+
+    @app.delete("/api/setups/{setup_id}", dependencies=api_deps)
+    def setup_delete(setup_id: str, request: Request) -> dict:
+        if not request.app.state.setups.delete(setup_id):
+            raise HTTPException(status_code=404, detail="setup not found")
+        return {"ok": True, "setup_id": setup_id}
+
+    @app.post("/api/setups/{setup_id}/link", dependencies=api_deps)
+    def setup_link(setup_id: str, payload: LinkInput, request: Request) -> dict:
+        archive: SetupStore = request.app.state.setups
+        if archive.get_setup(setup_id) is None:
+            raise HTTPException(status_code=404, detail="setup not found")
+        session = request.app.state.store.get_session(payload.session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail="session not found")
+        if not any(lap.stint_number == payload.stint_number for lap in session.laps):
+            raise HTTPException(status_code=400, detail="stint not found in session")
+        archive.link(setup_id, payload.session_id, payload.stint_number)
+        return {
+            "ok": True,
+            "setup_id": setup_id,
+            "session_id": payload.session_id,
+            "stint_number": payload.stint_number,
+        }
+
+    @app.get("/api/setups/compare", response_model=SetupComparison, dependencies=api_deps)
+    def setup_compare(
+        request: Request,
+        left: str,
+        right: str,
+        mode: str = "stint",
+        car: str = "",
+        track: str = "",
+        conditions: str = "",
+        min_laps: int = 0,
+        since_days: int = 0,
+    ) -> SetupComparison:
+        if mode not in ("lap", "stint"):
+            raise HTTPException(status_code=400, detail="mode must be lap or stint")
+        if left == right:
+            raise HTTPException(status_code=400, detail="choose two different setups")
+        if conditions not in ("", "dry", "wet"):
+            raise HTTPException(status_code=400, detail="conditions must be dry or wet")
+        archive: SetupStore = request.app.state.setups
+        left_setup = archive.get_setup(left)
+        right_setup = archive.get_setup(right)
+        if left_setup is None or right_setup is None:
+            raise HTTPException(status_code=404, detail="setup not found")
+        filters = (
+            SetupFilters(
+                car=car,
+                track=track,
+                conditions=conditions,
+                min_laps=max(0, min_laps),
+                since_days=max(0, since_days),
+            )
+            if car or track or conditions or min_laps or since_days
+            else None
+        )
+        return compare_setups(
+            left_setup,
+            right_setup,
+            request.app.state.store.list_sessions(),
+            archive.links(),
+            mode=mode,
+            sample_loader=request.app.state.store.get_samples,
+            filters=filters,
+        )
+
+    @app.get("/api/setups/{setup_id}/export", response_class=PlainTextResponse, dependencies=api_deps)
+    def setup_export(setup_id: str, request: Request) -> PlainTextResponse:
+        setup = request.app.state.setups.get_setup(setup_id)
+        if setup is None:
+            raise HTTPException(status_code=404, detail="setup not found")
+        return PlainTextResponse(export_setup_text(setup), media_type="text/plain; charset=utf-8")
+
+    @app.post("/api/setups/import", response_model=Setup, dependencies=api_deps)
+    def setup_import(payload: SetupImportInput, request: Request) -> Setup:
+        if not payload.text.strip():
+            raise HTTPException(status_code=400, detail="text is required")
+        setup_input = import_setup_text(
+            payload.text,
+            name=payload.name,
+            car=payload.car,
+            track=payload.track,
+            filename=payload.filename,
+        )
+        setup = request.app.state.setups.save(setup_input)
+        if setup is None:  # pragma: no cover - create cannot miss an id
+            raise HTTPException(status_code=500, detail="setup not saved")
+        return setup
+
+    @app.post("/api/setups/sync", dependencies=api_deps)
+    def setup_sync(payload: SetupSyncInput, request: Request) -> dict:
+        archive: SetupStore = request.app.state.setups
+        created = 0
+        updated = 0
+        unchanged = 0
+        saved: list[Setup] = []
+        for item in payload.setups:
+            existing = archive.external(item.external_id)
+            setup = archive.upsert_external(item)
+            saved.append(setup)
+            if existing is None:
+                created += 1
+            elif setup is existing:  # save() returns the stored object on a no-op
+                unchanged += 1
+            else:
+                updated += 1
+        return {
+            "created": created,
+            "updated": updated,
+            "unchanged": unchanged,
+            "setups": saved,
+            "total": len(archive.list_setups()),
+        }
+
+    @app.post("/api/setups/auto-link", response_model=AutoLinkResult, dependencies=api_deps)
+    def setup_auto_link(
+        request: Request, dry_run: bool = False
+    ) -> AutoLinkResult:
+        return auto_link(
+            request.app.state.setups,
+            request.app.state.store.list_sessions(),
+            dry_run=dry_run,
+        )
+
+    # -- analysis ----------------------------------------------------------
+    @app.get("/api/laps/{lap_id}/coaching", dependencies=api_deps)
+    def lap_coaching(lap_id: str, request: Request, reference: str = "") -> dict:
+        store: Store = request.app.state.store
+        target = store.get_lap(lap_id)
+        if target is None:
+            raise HTTPException(status_code=404, detail="lap not found")
+        if not reference:
+            session = store.get_session(target.session_id)
+            candidates = [
+                lap
+                for lap in (session.laps if session else [])
+                if lap.id != lap_id and lap.valid and not lap.out_lap and lap.lap_time_ms > 0
+            ]
+            if not candidates:
+                raise HTTPException(status_code=404, detail="no reference lap in session")
+            reference = min(candidates, key=lambda lap: lap.lap_time_ms).id
+        target_samples = store.get_samples(lap_id)
+        reference_samples = store.get_samples(reference)
+        if target_samples is None or reference_samples is None:
+            raise HTTPException(status_code=404, detail="samples not found")
+        return coach(reference_samples, target_samples, lap_id=lap_id, reference_id=reference).model_dump()
+
+    @app.get("/api/engineer/advice", dependencies=api_deps)
+    def engineer_hints(
+        request: Request, target_laps: int | None = None
+    ) -> list[dict]:
+        live: LiveSnapshot = request.app.state.recorder.live()
+        sessions = request.app.state.store.list_sessions()
+        laps = sessions[0].laps if sessions else []
+        advice = engineer_advice(
+            live,
+            laps,
+            fuel_per_lap=live.fuel_per_lap_stint or None,
+            target_laps=target_laps,
+        )
+        return [item.model_dump() for item in advice]
+
+    @app.get(
+        "/api/sessions/{session_id}/forecast",
+        response_model=StintForecast,
+        dependencies=api_deps,
+    )
+    def session_forecast(
+        session_id: str,
+        request: Request,
+        target_laps: int | None = None,
+        fuel_l: float | None = None,
+        fuel_capacity_l: float | None = None,
+        virtual_energy: float | None = None,
+    ) -> StintForecast:
+        session = request.app.state.store.get_session(session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail="session not found")
+        live: LiveSnapshot = request.app.state.recorder.live()
+        same_track = bool(live.track) and live.track.casefold() == session.track.casefold()
+        usable = [lap for lap in session.laps if not lap.out_lap and lap.lap_time_ms > 0]
+        last = usable[-1] if usable else None
+        if fuel_l is None:
+            fuel_l = live.fuel_l if same_track and live.connected else (last.fuel_end_l if last else 0.0)
+        if fuel_capacity_l is None:
+            fuel_capacity_l = live.fuel_capacity_l if same_track and live.connected else 0.0
+        if virtual_energy is None:
+            virtual_energy = (
+                live.virtual_energy if same_track and live.connected else (last.ve_end if last else 0.0)
+            )
+        return forecast_stint(
+            session.laps,
+            request.app.state.store.get_samples,
+            fuel_l=fuel_l,
+            fuel_capacity_l=fuel_capacity_l,
+            virtual_energy=virtual_energy,
+            target_laps=target_laps,
+        )
+
+    @app.get(
+        "/api/sessions/{session_id}/report",
+        response_model=SessionReport,
+        dependencies=api_deps,
+    )
+    def session_report(session_id: str, request: Request) -> SessionReport:
+        session = request.app.state.store.get_session(session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail="session not found")
+        archive: SetupStore = request.app.state.setups
+        return build_report(session, archive.list_setups(), archive.links())
+
+    @app.get(
+        "/api/sessions/{session_id}/report.md",
+        response_class=PlainTextResponse,
+        dependencies=api_deps,
+    )
+    def session_report_markdown(session_id: str, request: Request) -> PlainTextResponse:
+        session = request.app.state.store.get_session(session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail="session not found")
+        archive: SetupStore = request.app.state.setups
+        report = build_report(session, archive.list_setups(), archive.links())
+        return PlainTextResponse(report.markdown, media_type="text/markdown; charset=utf-8")
+
+    @app.post("/api/sessions/{session_id}/report", dependencies=api_deps)
+    def session_report_save(session_id: str, request: Request) -> dict:
+        session = request.app.state.store.get_session(session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail="session not found")
+        archive: SetupStore = request.app.state.setups
+        report = build_report(session, archive.list_setups(), archive.links())
+        folder = request.app.state.config.data_dir / "reports"
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{session_id}.md"
+        path.write_text(report.markdown, encoding="utf-8")
+        return {"ok": True, "path": str(path), "markdown": report.markdown}
+
+    @app.get("/api/weather/plan", response_model=WeatherPlan, dependencies=api_deps)
+    def weather_plan(
+        request: Request,
+        session_id: str = "",
+        rain: float | None = None,
+        wetness: float | None = None,
+        track: str = "",
+        car: str = "",
+    ) -> WeatherPlan:
+        store: Store = request.app.state.store
+        live: LiveSnapshot = request.app.state.recorder.live()
+        session = store.get_session(session_id) if session_id else None
+        if session_id and session is None:
+            raise HTTPException(status_code=404, detail="session not found")
+        sessions = [session] if session else store.list_sessions()
+        laps = [lap for item in sessions for lap in item.laps]
+        planned_track = track or (session.track if session else "") or live.track
+        planned_car = car or (session.car if session else "") or live.car
+        return plan_weather(
+            laps,
+            rain=live.conditions.rain if rain is None else rain,
+            wetness=live.conditions.wetness if wetness is None else wetness,
+            track=planned_track,
+            car=planned_car,
+        )
+
+    @app.get("/api/progress", response_model=ProgressHistory, dependencies=api_deps)
+    def progress(
+        request: Request, track: str = "", car: str = "", wet: bool | None = None
+    ) -> ProgressHistory:
+        return progress_history(
+            request.app.state.store.list_sessions(), track=track, car=car, wet=wet
+        )
 
     @app.get("/api/diagnostics", response_model=Diagnostics, dependencies=api_deps)
     def diagnostics(request: Request) -> Diagnostics:

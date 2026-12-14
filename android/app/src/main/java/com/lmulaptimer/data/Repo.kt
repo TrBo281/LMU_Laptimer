@@ -294,6 +294,76 @@ class Repo(context: Context) {
 
     fun saveSetup(setup: SetupRow) = db.upsertSetup(setup)
 
+    /**
+     * Two-way setup archive sync. Local setups travel as ``external_id`` so the
+     * bridge can update its copy instead of creating duplicates. Bridge setups
+     * that are not on the phone yet are added locally; nothing is deleted.
+     */
+    suspend fun syncSetupsWithBridge(): SetupSyncResult = withContext(Dispatchers.IO) {
+        if (baseUrl.isBlank()) {
+            return@withContext SetupSyncResult(0, 0, "Keine Bridge-URL eingetragen")
+        }
+        val bridge = bridge()
+        val local = db.setups()
+        val payload = JSONArray()
+        for (setup in local) {
+            payload.put(
+                JSONObject()
+                    .put("external_id", setup.id)
+                    .put("name", setup.name)
+                    .put("car", setup.car)
+                    .put("track", setup.track)
+                    .put("notes", setup.notes)
+                    .put("payload", setup.payload)
+                    .put("origin", "android")
+            )
+        }
+        val result = bridge.syncSetups(payload)
+            ?: return@withContext SetupSyncResult(0, 0, "Bridge nicht erreichbar")
+        val pushed = result.optInt("created", 0) + result.optInt("updated", 0)
+        val archive = bridge.setups()
+            ?: return@withContext SetupSyncResult(pushed, 0, "Setup-Archiv nicht lesbar")
+
+        val known = local.map { it.id }.toMutableSet()
+        var pulled = 0
+        val remoteSetups = archive.optJSONArray("setups") ?: JSONArray()
+        for (index in 0 until remoteSetups.length()) {
+            val item = remoteSetups.optJSONObject(index) ?: continue
+            val externalId = item.optString("external_id", "").ifBlank {
+                item.optString("id", "")
+            }
+            if (externalId.isBlank() || externalId in known) continue
+            val values = item.optJSONObject("values")
+            val payloadText = when {
+                values != null && values.length() > 0 -> buildString {
+                    val keys = values.keys()
+                    var first = true
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        if (!first) append('\n')
+                        first = false
+                        append(key).append('=').append(values.optString(key, ""))
+                    }
+                }
+                else -> item.optString("payload", "")
+            }
+            db.upsertSetup(
+                SetupRow(
+                    id = externalId,
+                    track = item.optString("track", ""),
+                    car = item.optString("car", ""),
+                    name = item.optString("name", "Setup"),
+                    notes = item.optString("notes", ""),
+                    updatedAt = System.currentTimeMillis(),
+                    payload = payloadText,
+                )
+            )
+            known += externalId
+            pulled += 1
+        }
+        SetupSyncResult(pushed, pulled, null)
+    }
+
     fun deleteSetup(id: String): Int = db.deleteSetup(id)
 
     /** Full archive as a portable JSON document (sessions, laps and setups). */
@@ -467,4 +537,6 @@ class Repo(context: Context) {
 }
 
 data class CachedSamples(val payload: JSONObject, val cached: Boolean)
+
+data class SetupSyncResult(val pushed: Int, val pulled: Int, val error: String?)
 

@@ -63,6 +63,61 @@ Ausschalten mit `--no-voice` oder `LMU_BRIDGE_VOICE=0`; im Bridge-Fenster gibt
 es den Knopf „Sprache“. Die Bridge nimmt eine deutsche Windows-Stimme, wenn
 eine installiert ist, sonst die Standardstimme.
 
+## Setup-Vergleich
+
+Im Bridge-Fenster **Setups** drücken. Dort Setups anlegen (Name, Fahrzeug,
+Strecke, Werte als `Schlüssel=Wert`, Notizen), eine Session wählen und ihre
+Stints einem Setup zuordnen. Der Vergleich zeigt die geänderten Werte und die
+gefahrenen Ergebnisse:
+
+- **Beste Runde:** die schnellste gültige Runde jedes Setups.
+- **Ganzer Stint:** alle gültigen Runden der verknüpften Stints mit Bestzeit,
+  Schnitt, Streuung, Topspeed, Tank und VE pro Runde sowie Reifenverschleiß.
+
+Outlaps zählen nicht. Ein Stint ist der Abschnitt zwischen zwei Boxenstopps.
+Die Zuordnung liegt in `data/setups.json` neben dem Spool. Werte und Runden
+kommen aus der Bridge, das Handy ist dafür nicht nötig.
+
+- **Fair filtern:** Fahrzeug, Strecke, trocken/nass und Mindestrunden
+  einschränken. Der Vergleich zeigt eine Konfidenz und warnt bei zu wenigen
+  Runden, unterschiedlichen Bedingungen, stark abweichender Rundenzahl,
+  Sicherheitsänderungen (Bremsen, Reifendruck, Flügel, Sturz) und großem
+  Verschleißunterschied.
+- **Auto-Zuordnung:** ordnet jeden noch offenen Stint dem jüngsten Setup mit
+  passendem Fahrzeug und passender Strecke zu, das vor dem Stint gespeichert
+  wurde.
+- **Import:** liest LMU-/rFactor-Setupdateien (`.svm`, verschachteltes JSON)
+  und `Schlüssel=Wert`-Text. **Export** schreibt dasselbe Textformat.
+- **App-Abgleich:** Das Handy lädt sein Setup-Log per `/api/setups/sync` hoch
+  und bekommt neue Einträge zurück. Die lokale ID bleibt als `external_id`
+  erhalten, damit nichts doppelt wird. Unveränderte Setups behalten Zeitstempel
+  und Herkunft; nur echte Änderungen gelten als neue Version.
+
+## Werkstatt
+
+Im Bridge-Fenster **Werkstatt** öffnen. Dort liegen sechs lokale Auswertungen:
+
+- **Bericht:** Kennzahlen einer Session, Stint-Tabelle mit Setup-Namen,
+  Outlap-Hinweise; als Markdown im Ordner `data/reports/` speicherbar.
+- **Stint-Vergleich:** zwei Stints nebeneinander – aus derselben Session oder
+  aus zwei Sessions mit gleicher Strecke und gleichem Fahrzeug. Gezeigt werden
+  Schnitt, Streuung, Tank und VE pro Runde sowie Reifenverschleiß pro Rad. Die
+  Spalte **B − A** zeigt die Differenz ohne Kopfrechnen; positiv heißt, Stint B
+  liegt höher. Die Werte kommen aus dem Archiv; der Reifenverschleiß braucht
+  die 50-Hz-Spuren.
+- **Stint-Prognose:** wie viele Runden Tank, VE und Reifen noch reichen,
+  welcher Faktor begrenzt und wann das Boxenfenster öffnet.
+- **Kurven-Coaching:** vergleicht zwei Runden derselben Session. Es findet
+  Bremszonen, zeigt Zeitdelta, Apex- und Ausgangsgeschwindigkeit, Bremspunkt
+  und einen kurzen Tipp pro Kurve.
+- **Wetter:** aktueller Zustand aus Regen/Nässe, Reifenempfehlung und – wenn
+  trockene und nasse Runden im Archiv liegen – der erwartete Zeitunterschied.
+- **Fortschritt:** Bestzeit pro Session als Verlauf, mit Filter für Strecke,
+  Fahrzeug und Bedingungen.
+
+Im Hauptfenster zeigt die Zeile **FUNK** den wichtigsten Live-Hinweis des
+Renningenieurs: Tank, VE, Reifen, Flagge, Boxenfenster, Delta oder Bestzeit.
+
 ## Auf dem Rig prüfen
 
 ```powershell
@@ -70,7 +125,8 @@ eine installiert ist, sonst die Standardstimme.
 ```
 
 Das Skript öffnet `LMU_Data`, zeigt Struct-Größe, Spielversion, Fahrzeuganzahl
-und einen normalisierten Frame. Wenn das Mapping leer ist, publiziert LMU gerade
+und einen normalisierten Frame. Wenn keine Telemetrie im Shared-Memory-Block
+liegt ("No telemetry in the shared memory block."), publiziert LMU gerade
 nichts (Spiel nicht gestartet oder nicht auf der Strecke).
 
 ## API
@@ -89,6 +145,25 @@ nichts (Spiel nicht gestartet oder nicht auf der Strecke).
 | GET | `/api/laps/{id}/delta?reference=` | Delta-Kurve gegen Referenzrunde |
 | POST | `/api/sessions/{id}/ack` | Sync bestätigen |
 | GET | `/api/strategy/learned?car=&track=` | gelernter Fuel-/VE-Verbrauch |
+| GET | `/api/setups` | Setup-Archiv und Stint-Zuordnungen |
+| POST | `/api/setups` | Setup anlegen |
+| PUT | `/api/setups/{id}` | Setup ändern |
+| DELETE | `/api/setups/{id}` | Setup löschen |
+| POST | `/api/setups/{id}/link` | Setup einem Stint zuordnen |
+| DELETE | `/api/setups/link?session_id=&stint_number=` | Zuordnung lösen |
+| POST | `/api/setups/sync` | Setup-Liste der App idempotent übernehmen |
+| POST | `/api/setups/auto-link?dry_run=` | offene Stints automatisch zuordnen |
+| POST | `/api/setups/import` | Setup aus JSON/Text importieren |
+| GET | `/api/setups/{id}/export` | Setup als `Schlüssel=Wert`-Text |
+| GET | `/api/setups/compare?left=&right=&mode=&car=&track=&conditions=&min_laps=` | Setups fair vergleichen |
+| GET | `/api/laps/{id}/coaching?reference=` | Kurvenvergleich zweier Runden |
+| GET | `/api/engineer/advice` | Live-Hinweise des Renningenieurs |
+| GET | `/api/sessions/{id}/forecast?target_laps=` | Stint-Prognose |
+| GET | `/api/sessions/{id}/report` | Session-Bericht als JSON |
+| GET | `/api/sessions/{id}/report.md` | Session-Bericht als Markdown |
+| POST | `/api/sessions/{id}/report` | Bericht in `data/reports/` speichern |
+| GET | `/api/weather/plan` | Wetter-Empfehlung |
+| GET | `/api/progress?track=&car=&wet=` | Bestzeit-Verlauf |
 | GET | `/api/diagnostics` | Quellen, Buffer, Fehler |
 
 Token per Header `X-Bridge-Token` oder Query `?token=`. Anfragen von
@@ -104,6 +179,8 @@ Dashboard-Darstellung keinen zusätzlichen Nutzen und kosten nur CPU/Akku.
 ```
 data/
   bridge_token.txt
+  setups.json
+  reports/<session-id>.md
   sessions/<session-id>/
     session.json
     laps/<lap-id>.json
