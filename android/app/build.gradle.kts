@@ -16,12 +16,18 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = 7
-        versionName = "1.2.0"
+        versionName = "1.2.1"
     }
 
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
     }
 }
 
@@ -43,6 +49,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.18.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

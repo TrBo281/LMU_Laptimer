@@ -3,7 +3,7 @@
 Native Android-App für **Le Mans Ultimate** mit Desktop-Bridge: Bestzeiten-Archiv,
 Rennstrategie-Rechner, Live-Dashboard und Analyse – ohne Cloud, ohne Account.
 
-**Version 1.2.0** – Stand Dezember 2026
+**Version 1.2.1** – Stand Dezember 2026
 
 ```
 LMU (Windows)
@@ -77,9 +77,17 @@ Die Bridge zeigt beim Start URL, Pairing-Seite und Token. In der App unter
 | Bridge: Nachlauf für alte Runden (Reset, unvollständig) | fertig, getestet |
 | Android: Streckenkarte pro Strecke mit Bremszonen und Hotspots | fertig, auf dem Handy nicht angesehen |
 | Android: tägliche Sicherung (7 Kopien) mit Prüfung | fertig, auf dem Handy nicht angesehen |
-| CI: Bridge-Tests und App-Tests bei jedem Push, APK am Release | fertig, erster Lauf auf GitHub offen |
+| CI: Bridge-Tests und App-Tests bei jedem Push, APK am Release | fertig, beide Workflows grün |
 | DuckDB-Import (LMU 1.2) | offen |
 | Hue-Flaggenlampe | offen (Hue Bridge + App-Key nötig) |
+
+## Release-Notizen 1.2.1
+
+**Behoben**
+
+- **Zeiten-Tab:** Absturz beim Laden der Bestzeiten (`no such column: carClass`) behoben; neuer Test dazu.
+- **Streckenkarte:** Einzahl/Mehrzahl („1 Runde“) und der Hinweis „der Rest hat keine Telemetrie im Cache“ erscheinen nur, wenn er zutrifft.
+- **Bridge:** Die mDNS-Suche blockiert den Start nicht mehr. Die Bridge wartet länger auf den Server und nennt den Grund klar, wenn der Port wirklich belegt ist.
 
 ## Release-Notizen 1.2.0
 

@@ -111,7 +111,7 @@ fun TrackMapScreen(repo: Repo, track: String, onBack: () -> Unit) {
             Panel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Label("Gelernte Karte", Modifier.weight(1f))
-                    Mono("${learned.lapsUsed} Runden", size = 11.sp, color = Cyan)
+                    Mono("${learned.lapsUsed} ${if (learned.lapsUsed == 1) "Runde" else "Runden"}", size = 11.sp, color = Cyan)
                 }
                 TrackMap(
                     samples = learned.samples,
@@ -177,7 +177,14 @@ fun TrackMapScreen(repo: Repo, track: String, onBack: () -> Unit) {
                 Label("Woher die Karte kommt")
                 Text(
                     "Form und Bremspunkte stammen aus den aufgezeichneten Weltkoordinaten deiner Runden. " +
-                        "Es werden ${learned.lapsUsed} von $lapsUsed lokalen Runden genutzt; der Rest hat keine Telemetrie im Cache.",
+                        when {
+                            learned.lapsUsed == 1 && lapsUsed == 1 ->
+                                "Es wird 1 von 1 lokaler Runde genutzt."
+                            else ->
+                                (if (learned.lapsUsed == 1) "Es wird 1" else "Es werden ${learned.lapsUsed}") +
+                                    " von $lapsUsed lokalen Runden genutzt" +
+                                    (if (learned.lapsUsed < lapsUsed) "; der Rest hat keine Telemetrie im Cache." else ".")
+                        },
                     fontSize = 11.sp,
                     color = TextDim,
                 )

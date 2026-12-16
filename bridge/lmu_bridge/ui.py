@@ -2484,11 +2484,17 @@ def run_with_ui(config: Config, app: Any, log_level: str = "info") -> int:
     thread = threading.Thread(target=server.run, name="bridge-server", daemon=True)
     thread.start()
 
-    deadline = time.monotonic() + 15.0
+    deadline = time.monotonic() + 60.0
     while not server.started and thread.is_alive() and time.monotonic() < deadline:
         time.sleep(0.05)
     if not server.started:
-        logger.error("Bridge could not start on port %s (already in use?)", config.port)
+        if thread.is_alive():
+            logger.error("Bridge server did not finish starting within 60 seconds")
+        else:
+            logger.error(
+                "Port %s is already used by another program - close the other bridge or free the port",
+                config.port,
+            )
         server.should_exit = True
         thread.join(timeout=3)
         return 1

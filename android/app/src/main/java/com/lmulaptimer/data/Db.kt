@@ -366,15 +366,16 @@ class Db(context: Context) : SQLiteOpenHelper(context, "lmu_laptimer.db", null, 
     fun personalBests(): List<PersonalBest> =
         readableDatabase.rawQuery(
             """
-            SELECT track, car, carClass,
-                   CASE WHEN rain > 0.05 OR wetness > 0.05 THEN 1 ELSE 0 END AS wet,
-                   MIN(lapTimeMs) AS best,
+            SELECT l.track, l.car, COALESCE(s.carClass, '') AS carClass,
+                   CASE WHEN l.rain > 0.05 OR l.wetness > 0.05 THEN 1 ELSE 0 END AS wet,
+                   MIN(l.lapTimeMs) AS best,
                    COUNT(*) AS laps,
-                   MAX(startedAt) AS lastAt
-            FROM laps
-            WHERE valid = 1 AND outLap = 0 AND lapTimeMs > 0
-            GROUP BY track, car, carClass,
-                     CASE WHEN rain > 0.05 OR wetness > 0.05 THEN 1 ELSE 0 END
+                   MAX(l.startedAt) AS lastAt
+            FROM laps l
+            LEFT JOIN sessions s ON s.id = l.sessionId
+            WHERE l.valid = 1 AND l.outLap = 0 AND l.lapTimeMs > 0
+            GROUP BY l.track, l.car, COALESCE(s.carClass, ''),
+                     CASE WHEN l.rain > 0.05 OR l.wetness > 0.05 THEN 1 ELSE 0 END
             ORDER BY best
             """.trimIndent(),
             null,

@@ -175,7 +175,11 @@ def create_app(config: Config | None = None) -> FastAPI:
         voice.start()
         discovery = Discovery(config.port, __version__) if config.discovery else None
         if discovery is not None:
-            discovery.start()
+            # mDNS can block for several seconds on some networks. It is
+            # optional, so start it in the background and serve right away.
+            threading.Thread(
+                target=discovery.start, name="mdns-discovery", daemon=True
+            ).start()
         app.state.config = config
         app.state.store = store
         app.state.setups = setups
