@@ -115,8 +115,6 @@ def classify_flag(
         return "red", "Session gestoppt"
     if game_phase == 8:
         return "checkered", "Session beendet"
-    if game_phase == 6:
-        return "yellow", "FCY / Safety Car"
     yellow_sectors = [str(index + 1) for index, value in enumerate(sector_flags) if value]
     if yellow_sectors:
         return "yellow", "Sektor " + ", ".join(yellow_sectors)

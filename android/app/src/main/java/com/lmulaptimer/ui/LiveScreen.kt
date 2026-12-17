@@ -6,7 +6,9 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,11 +17,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,10 +32,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lmulaptimer.data.Live
@@ -151,7 +157,6 @@ fun LiveScreen(repo: Repo, onOpenSettings: () -> Unit) {
             fuelL = it.fuelL,
             consumptionL = consumption ?: 0.0,
             lapsRemaining = lapsRemaining,
-            underYellow = it.underYellow,
             inPits = it.inPits,
         )
     }
@@ -198,19 +203,53 @@ fun LiveScreen(repo: Repo, onOpenSettings: () -> Unit) {
                     verticalAlignment = Alignment.Top,
                 ) {
                     Column(
-                        Modifier.weight(1f),
+                        Modifier.weight(0.9f),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        SpeedPanel(data)
-                        OwnDeltaPanel(ownDelta, reference, referenceStatus, data.inPits)
                         TyrePanel(data, tyreTargets)
-                        InputsPanel(data)
-                        TechPanel(data)
                     }
+                    Column(
+                        Modifier.weight(1.2f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OwnDeltaPanel(ownDelta, reference, referenceStatus, data.inPits)
+                        Label("Gang")
+                        Mono(
+                            text = "${data.gear}",
+                            size = 108.sp,
+                            color = Lime,
+                            weight = FontWeight.Bold,
+                        )
+                        Mono(
+                            text = formatSeconds(data.currentLapS),
+                            size = 36.sp,
+                            color = TextMain,
+                            weight = FontWeight.Bold,
+                        )
+                        Text(
+                            "Aktuelle Runde · ${data.speedKmh.roundToInt()} km/h · Runde ${data.lapNumber}",
+                            fontSize = 11.sp,
+                            color = TextDim,
+                        )
+                    }
+                    Column(
+                        Modifier.weight(0.7f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        SmallFlag(data)
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
                     Column(
                         Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        SpeedPanel(data)
                         AlertsPanel(alerts)
                         BoxPanel(data, consumption, lapsRemaining)
                         livePlan?.let { LivePlanPanel(it) }
@@ -218,6 +257,13 @@ fun LiveScreen(repo: Repo, onOpenSettings: () -> Unit) {
                             FuelPanel(data, consumption, Modifier.weight(1f))
                             EnergyPanel(data, Modifier.weight(1f))
                         }
+                        InputsPanel(data)
+                        TechPanel(data)
+                    }
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         TimingPanel(data)
                         StatusPanel(data)
                         WeatherPanel(data, weatherHistory)
@@ -276,6 +322,38 @@ private fun Header(live: Live?, reachable: Boolean) {
             )
         }
         Pill(state, color)
+    }
+}
+
+@Composable
+private fun SmallFlag(data: Live) {
+    val style = flagStyle(data.flag)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(style.color)
+            .padding(horizontal = 8.dp, vertical = 22.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = style.label,
+                fontSize = if (style.label.length > 7) 14.sp else 20.sp,
+                fontWeight = FontWeight.Black,
+                color = Bg,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+            if (data.flagDetail.isNotBlank()) {
+                Text(
+                    text = data.flagDetail,
+                    fontSize = 10.sp,
+                    color = Bg.copy(alpha = 0.75f),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }
 
@@ -696,7 +774,6 @@ private fun LivePlanPanel(plan: LivePlan) {
     Panel(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Label("Live-Plan", Modifier.weight(1f))
-            if (plan.underYellow) Pill("FCY-PLAN", Warn)
         }
         if (plan.fuelNeededL == null || plan.lapsToGo == null) {
             Text(plan.message, fontSize = 12.sp, color = TextDim)
@@ -735,13 +812,6 @@ private fun LivePlanPanel(plan: LivePlan) {
             color = if ((plan.fuelDeltaL ?: 0.0) >= 0) Lime else Bad,
             fontWeight = FontWeight.SemiBold,
         )
-        if (plan.underYellow) {
-            Text(
-                "FCY: Verbrauch mit 85 % gerechnet – Boxenstopp jetzt prüfen.",
-                fontSize = 10.sp,
-                color = Warn,
-            )
-        }
     }
 }
 
@@ -775,11 +845,16 @@ private fun WeatherPanel(data: Live, history: List<WeatherSample>) {
 
 @Composable
 private fun TimingTower(entries: List<TimingEntry>) {
+    var expanded by remember { mutableStateOf(false) }
     Panel(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Label("Timing Tower", Modifier.weight(1f))
             if (entries.isEmpty()) Pill("WARTE", TextDim) else Pill("${entries.size} AUTOS", Cyan)
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Einklappen" else "Anzeigen", fontSize = 11.sp, color = Cyan)
+            }
         }
+        if (!expanded) return@Panel
         if (entries.isEmpty()) {
             Text(
                 "LMU liefert die Gegnerdaten erst, wenn du auf der Strecke bist.",

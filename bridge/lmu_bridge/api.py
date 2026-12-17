@@ -760,27 +760,43 @@ code{{background:#1e1e1e;padding:2px 6px;border-radius:4px;color:#b6ff3b}}</styl
                 return
         await websocket.accept()
         stream_hz = max(1.0, min(60.0, cfg.stream_hz))
-        interval = 1.0 / stream_hz
+        fast_hz = max(1.0, min(60.0, cfg.sample_hz))
+        send_fast = fast_hz > stream_hz
+        full_interval = 1.0 / stream_hz
+        fast_interval = 1.0 / fast_hz if send_fast else full_interval
         loop = asyncio.get_running_loop()
-        next_send = loop.time()
+        now = loop.time()
+        next_full = now
+        next_fast = now if send_fast else float("inf")
         try:
             last_payload = None
+            last_fast = None
             while True:
-                # The recorder caches one serialized snapshot per frame, so
-                # multiple clients do not duplicate CPU work.
-                payload = websocket.app.state.recorder.live_json()
-                if payload != last_payload:
-                    await websocket.send_text(payload)
-                    last_payload = payload
+                now = loop.time()
+                if now >= next_full:
+                    # The recorder caches one serialized snapshot per frame, so
+                    # multiple clients do not duplicate CPU work.
+                    payload = websocket.app.state.recorder.live_json()
+                    if payload != last_payload:
+                        await websocket.send_text(payload)
+                        last_payload = payload
+                    next_full += full_interval
+                    if next_full <= now:
+                        next_full = now + full_interval
+                if send_fast and now >= next_fast:
+                    fast = websocket.app.state.recorder.live_fast_json()
+                    if fast is not None and fast != last_fast:
+                        await websocket.send_text(fast)
+                        last_fast = fast
+                    next_fast += fast_interval
+                    if next_fast <= now:
+                        next_fast = now + fast_interval
                 # Schedule against an absolute clock. Sleeping a fixed
                 # interval after sending would otherwise turn a 2 ms send into
                 # a 35 ms frame and silently lower the stream rate.
-                next_send += interval
-                delay = next_send - loop.time()
+                delay = min(next_full, next_fast) - loop.time()
                 if delay > 0:
                     await asyncio.sleep(delay)
-                else:
-                    next_send = loop.time()
         except (WebSocketDisconnect, RuntimeError):
             return
 

@@ -11,7 +11,6 @@ data class LivePlan(
     val targetPerLapL: Double?,
     val stopInLaps: Int?,
     val savingPerLapL: Double?,
-    val underYellow: Boolean,
     val message: String,
 )
 
@@ -19,7 +18,6 @@ fun computeLivePlan(
     fuelL: Double,
     consumptionL: Double,
     lapsRemaining: Int?,
-    underYellow: Boolean,
     inPits: Boolean,
 ): LivePlan {
     if (lapsRemaining == null || lapsRemaining <= 0) {
@@ -30,7 +28,6 @@ fun computeLivePlan(
             targetPerLapL = null,
             stopInLaps = null,
             savingPerLapL = null,
-            underYellow = underYellow,
             message = "Restdistanz unbekannt – LMU liefert keine Rennrunden.",
         )
     }
@@ -42,16 +39,12 @@ fun computeLivePlan(
             targetPerLapL = null,
             stopInLaps = null,
             savingPerLapL = null,
-            underYellow = underYellow,
             message = "Kein Verbrauchswert – Planung startet nach der ersten Runde.",
         )
     }
-    // Under FCY the car runs slower and burns less; 85 % is a deliberate
-    // conservative estimate, not a measurement.
-    val effective = if (underYellow) consumptionL * 0.85 else consumptionL
-    val needed = lapsRemaining * effective
+    val needed = lapsRemaining * consumptionL
     val delta = fuelL - needed
-    val stop = floor(fuelL / effective).toInt().coerceAtLeast(0)
+    val stop = floor(fuelL / consumptionL).toInt().coerceAtLeast(0)
     val saving = if (delta < 0) -delta / lapsRemaining else 0.0
     val message = when {
         inPits -> "In der Box – Plan wird nach dem Stint neu gerechnet."
@@ -65,7 +58,6 @@ fun computeLivePlan(
         targetPerLapL = fuelL / lapsRemaining,
         stopInLaps = stop,
         savingPerLapL = saving,
-        underYellow = underYellow,
         message = message,
     )
 }

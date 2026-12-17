@@ -51,10 +51,8 @@ def demo_flags(elapsed: float) -> tuple[int, int, list[int], bool, bool]:
     if phase < 35.0:
         return 5, 0, [0, 1, 0], False, False  # local yellow, sector 2
     if phase < 45.0:
-        return 6, 2, [0, 0, 0], False, True  # FCY / safety car
-    if phase < 51.0:
         return 5, 0, [0, 0, 0], True, False  # blue flag
-    if phase < 56.0:
+    if phase < 53.0:
         return 7, 0, [0, 0, 0], False, False  # session stopped -> red
     return 8, 0, [0, 0, 0], False, False  # session over -> checkered
 

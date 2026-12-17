@@ -140,9 +140,7 @@ class RaceAnnouncer:
             return []
         detail = live.flag_detail.strip()
         if flag == "yellow":
-            if "Safety Car" in detail or "FCY" in detail:
-                message = "Gelbe Flagge. Safety Car."
-            elif detail:
+            if detail:
                 message = f"Gelbe Flagge. {detail}."
             else:
                 message = "Gelbe Flagge."

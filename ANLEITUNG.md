@@ -111,8 +111,8 @@ Im Emulator ist der PC unter `http://10.0.2.2:8756` erreichbar. Der Button
 
 | Tab | Inhalt |
 |---|---|
-| **Live** | Speed, Gang, Reifen inkl. Ziele, Fuel+VE, Delta, eigenes Referenz-Delta, Stint-Timer, Stopps, Live-Plan/FCY, Boxenfenster, Wetter, Timing-Tower, Alarme |
-| **Flaggen** | Große Live-Flagge (Grün/Gelb/Blau/Rot/Ziel), Sektorstatus und Gelb-/Blau-Info |
+| **Live** | Speed, Gang, Reifen inkl. Ziele, Fuel+VE, Delta, eigenes Referenz-Delta, Stint-Timer, Stopps, Live-Plan, Boxenfenster, Wetter, Timing-Tower (einklappbar), Alarme |
+| **Flaggen** | Vollbild-Flagge (Grün/Gelb/Blau/Rot/Ziel) und Sektorstatus |
 | **Zeiten** | Archivfilter nach Typ/Fahrzeug/Bedingungen, Session-Browser, Referenzrunde setzen, Runden-Detail mit Speed-Trace, Delta-Kurve und Distanz-Heatmap |
 | **Strategie** | Fuel+VE-Stint-Planer, Endurance-Planer, Boxenstopp-Rechner, Setup-Log, Presets aus dem Archiv |
 | **Analyse** | Schnitt, Streuung und theoretisch beste Runde |
@@ -234,8 +234,8 @@ startet der Wächter keine zweite.
 - **Streckenkarte:** Im Analyse-Tab. Form, Bremszonen und die drei Stellen
   mit dem größten wiederkehrenden Zeitverlust, gelernt aus deinen Runden
   mit Telemetrie. Antippen eines Hotspots markiert die Stelle auf der Karte.
-- **Flaggen-Tab:** Zeigt die aktuelle LMU-Flagge groß auf einem eigenen
-  Dashboard, dazu die drei Sektoren, Blau-, Unter-Gelb- und FCY-Status.
+- **Flaggen-Tab:** Zeigt die aktuelle LMU-Flagge im Vollbild, dazu die drei
+  Sektoren.
 - **Alarme:** Fuel, VE, Reifendruck und Bremstemperaturen werden farbig
   gemeldet; bei einer neuen Warnung vibriert das Handy.
 - **Strategie:** Fuel und VE werden gemeinsam geplant. Der Boxenstopp-Rechner
@@ -254,8 +254,7 @@ startet der Wächter keine zweite.
   getrennt. Das Detail zeigt Speed über die Distanz, die Delta-Kurve zur
   schnellsten Runde und eine farbige Heatmap.
 - **Live-Plan:** Rechnet Restrunden gegen den Sprit und zeigt Reserve,
-  Zielverbrauch und den spätesten Stopp. Unter FCY wird mit 85 % Verbrauch
-  gerechnet.
+  Zielverbrauch und den spätesten Stopp.
 - **Stopps und Stints:** Die Bridge erkennt Boxenein- und -ausfahrt, zählt
   Stopps und Stint-Nummer und misst die Standzeit.
 - **Outlaps:** Die Runde aus der Box wird im Archiv mit **OUT** markiert und

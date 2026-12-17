@@ -3,7 +3,7 @@
 Native Android-App für **Le Mans Ultimate** mit Desktop-Bridge: Bestzeiten-Archiv,
 Rennstrategie-Rechner, Live-Dashboard und Analyse – ohne Cloud, ohne Account.
 
-**Version 1.2.1** – Stand Dezember 2026
+**Version 1.3.0** – Stand Dezember 2026
 
 ```
 LMU (Windows)
@@ -56,15 +56,15 @@ Die Bridge zeigt beim Start URL, Pairing-Seite und Token. In der App unter
 | Android: 6 Tabs, dunkles Pitwall-Theme, Querformat-Rig-Modus, Nachtmodus | fertig |
 | Android: Sync + SQLite-Archiv, Bestzeiten | fertig |
 | Android: Archivfilter + Session-Browser | fertig |
-| Android: Live-Dashboard (Reifen, Fuel+VE, Delta, Stint-Timer, Boxenfenster, Alarme) | fertig |
+| Android: Live-Dashboard (Reifen, Fuel+VE, Delta, Stint-Timer, Boxenfenster, Alarme, Querformat-Cockpit mit großem Gang und Rundenzeit) | fertig |
 | Android: Echtzeit-Livefeed per WebSocket (REST-Fallback) | fertig |
 | Android: Live-Delta gegen eigene Referenzrunde | fertig |
-| Android: Flaggen-Tab (großer Live-Status, Sektoren, Gelb/Blau/FCY) | fertig |
+| Android: Flaggen-Tab (Vollbild-Flagge mit Sektoren) | fertig |
 | Android: Runden-Detail mit Speed-Trace, Delta-Kurve und Distanz-Heatmap | fertig |
 | Android: Bestzeiten getrennt nach Fahrzeug, Klasse und trocken/nass | fertig |
 | Android: Strategierechner (Fuel+VE, Stints, Stopps, Boxenstopp-Rechner, Archiv-Presets) | fertig |
 | Android: Endurance-Planer + Setup-Log, Abgleich mit dem Bridge-Archiv | fertig, APK gebaut |
-| Android: Live-Plan/FCY, Boxenstopp- und Stint-Erkennung | fertig |
+| Android: Live-Plan, Boxenstopp- und Stint-Erkennung | fertig |
 | Android: Timing-Tower aus dem LMU-Scoring-Block | fertig, nur auf dem Rig real prüfbar |
 | Android: Reifenziele + Wetterpanel mit 30-s-Trend | fertig |
 | Android: JSON-Export/Import (Sessions, Runden, Setups) | fertig |
@@ -80,6 +80,28 @@ Die Bridge zeigt beim Start URL, Pairing-Seite und Token. In der App unter
 | CI: Bridge-Tests und App-Tests bei jedem Push, APK am Release | fertig, beide Workflows grün |
 | DuckDB-Import (LMU 1.2) | offen |
 | Hue-Flaggenlampe | offen (Hue Bridge + App-Key nötig) |
+
+## Release-Notizen 1.3.0
+
+**Neu**
+
+- **Live-Cockpit:** Im Querformat steht der Gang groß in der Mitte, die
+  Rundenzeit darunter, das Delta oben, die Reifen links und eine kleine Flagge
+  rechts. Der Timing-Tower lässt sich ein- und ausklappen.
+- **Schnellere Live-Werte:** Geschwindigkeit, Gang und Rundenzeit kommen über
+  den WebSocket mit bis zu 50 Hz; die übrigen Werte bleiben bei 30 Hz.
+- **Flaggen-Tab:** Nur noch Flagge und Sektoren – die Flagge füllt den ganzen
+  Bildschirm.
+
+**Geändert**
+
+- **FCY/Safety-Car entfernt:** LMU hat kein FCY und kein Safety-Car. Die
+  Erkennung, die Texte und der 85-%-Verbrauchsrabatt unter Gelb sind entfernt.
+
+**Versionen**
+
+- App und Bridge zeigen 1.3.0.
+- Der 1.2.1-Stand bleibt als Tag `v1.2.1`.
 
 ## Release-Notizen 1.2.1
 

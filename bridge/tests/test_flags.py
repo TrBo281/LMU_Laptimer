@@ -14,8 +14,8 @@ def test_local_yellow_names_the_sector() -> None:
     assert classify_flag(5, [0, 1, 0], False) == ("yellow", "Sektor 2")
 
 
-def test_full_course_yellow_wins_over_sector() -> None:
-    assert classify_flag(6, [0, 0, 0], False) == ("yellow", "FCY / Safety Car")
+def test_game_phase_six_is_no_flag_of_its_own() -> None:
+    assert classify_flag(6, [0, 0, 0], False) == ("none", "Keine Flagge")
 
 
 def test_blue_flag() -> None:
@@ -36,7 +36,7 @@ def test_no_flag_before_session_start() -> None:
 
 
 def test_yellow_has_priority_over_blue() -> None:
-    assert classify_flag(6, [1, 0, 0], True)[0] == "yellow"
+    assert classify_flag(5, [1, 0, 0], True)[0] == "yellow"
 
 
 def test_demo_cycle_reaches_every_flag() -> None:
@@ -47,7 +47,6 @@ def test_demo_cycle_reaches_every_flag() -> None:
     states = {state_at(elapsed) for elapsed in (1, 30, 40, 48, 53, 58)}
     assert ("green", "Strecke frei") in states
     assert ("yellow", "Sektor 2") in states
-    assert ("yellow", "FCY / Safety Car") in states
     assert ("blue", "Blau") in states
     assert ("red", "Session gestoppt") in states
     assert ("checkered", "Session beendet") in states

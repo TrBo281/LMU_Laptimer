@@ -49,11 +49,11 @@ def test_flags_are_announced_once_per_change() -> None:
     assert announcer.poll(snapshot()) == ["Grüne Flagge. Strecke frei."]
 
 
-def test_safety_car_wording() -> None:
+def test_yellow_without_detail_wording() -> None:
     announcer = RaceAnnouncer(clock=Clock(), flag_cooldown=0.0)
     announcer.poll(snapshot())
-    messages = announcer.poll(snapshot(flag="yellow", flag_detail="FCY / Safety Car"))
-    assert messages == ["Gelbe Flagge. Safety Car."]
+    messages = announcer.poll(snapshot(flag="yellow", flag_detail=""))
+    assert messages == ["Gelbe Flagge."]
 
 
 def test_fuel_warnings_from_remaining_laps() -> None:

@@ -7,6 +7,7 @@ between shared memory and the demo generator.
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 import time
@@ -67,6 +68,10 @@ class Recorder:
         self._frame_seq = 0
         self._live_cache_seq = -1
         self._live_cache_payload: str | None = None
+        self._live_snapshot_seq = -1
+        self._live_snapshot: LiveSnapshot | None = None
+        self._fast_cache_seq = -1
+        self._fast_cache_payload: str | None = None
         self._errors: list[str] = []
 
     # -- wiring ------------------------------------------------------------
@@ -512,6 +517,16 @@ class Recorder:
                 timing=frame.timing,
             )
 
+    def _cached_live(self) -> LiveSnapshot:
+        """Build the live snapshot once per received frame."""
+        with self._lock:
+            if self._live_snapshot is not None and self._live_snapshot_seq == self._frame_seq:
+                return self._live_snapshot
+            snapshot = self.live()
+            self._live_snapshot_seq = self._frame_seq
+            self._live_snapshot = snapshot
+            return snapshot
+
     def live_json(self) -> str:
         """Serialize the latest snapshot once per received frame.
 
@@ -522,9 +537,34 @@ class Recorder:
         with self._lock:
             if self._live_cache_payload is not None and self._live_cache_seq == self._frame_seq:
                 return self._live_cache_payload
-            payload = self.live().model_dump_json()
+            payload = self._cached_live().model_dump_json()
             self._live_cache_seq = self._frame_seq
             self._live_cache_payload = payload
+            return payload
+
+    def live_fast_json(self) -> str | None:
+        """Small high-rate payload for the WebSocket: speed, gear, lap time.
+
+        The full snapshot stays at stream_hz; this compact message follows the
+        frame rate so the dashboard can update those three values faster.
+        """
+        with self._lock:
+            if self._last_frame is None:
+                return None
+            if self._fast_cache_payload is not None and self._fast_cache_seq == self._frame_seq:
+                return self._fast_cache_payload
+            snapshot = self._cached_live()
+            payload = json.dumps(
+                {
+                    "type": "fast",
+                    "speed_kmh": snapshot.speed_kmh,
+                    "gear": snapshot.gear,
+                    "current_lap_s": snapshot.current_lap_s,
+                },
+                separators=(",", ":"),
+            )
+            self._fast_cache_seq = self._frame_seq
+            self._fast_cache_payload = payload
             return payload
 
     def stats(self) -> dict:

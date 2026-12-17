@@ -131,3 +131,15 @@ fun EmptyHint(text: String, modifier: Modifier = Modifier) {
         Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
     }
 }
+
+data class FlagStyle(val label: String, val color: Color)
+
+@Composable
+fun flagStyle(flag: String): FlagStyle = when (flag.lowercase()) {
+    "green" -> FlagStyle("GRÜN", Color(0xFF3DDC84))
+    "yellow" -> FlagStyle("GELB", Warn)
+    "blue" -> FlagStyle("BLAU", Cyan)
+    "red" -> FlagStyle("ROT", Bad)
+    "checkered" -> FlagStyle("ZIELFLAGGE", TextMain)
+    else -> FlagStyle("KEINE FLAGGE", TextDim)
+}

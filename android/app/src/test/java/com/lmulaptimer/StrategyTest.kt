@@ -130,7 +130,6 @@ class StrategyTest {
             fuelL = 40.0,
             consumptionL = 3.1,
             lapsRemaining = 12,
-            underYellow = false,
             inPits = false,
         )
         assertEquals(12, enough.lapsToGo)
@@ -143,21 +142,12 @@ class StrategyTest {
             fuelL = 20.0,
             consumptionL = 3.1,
             lapsRemaining = 10,
-            underYellow = false,
             inPits = false,
         )
         assertEquals(-11.0, short.fuelDeltaL!!, 0.001)
         assertEquals(1.1, short.savingPerLapL!!, 0.001)
         assertEquals(6, short.stopInLaps)
 
-        val fcy = computeLivePlan(
-            fuelL = 30.0,
-            consumptionL = 3.1,
-            lapsRemaining = 10,
-            underYellow = true,
-            inPits = false,
-        )
-        assertEquals(26.35, fcy.fuelNeededL!!, 0.001)
     }
 
     @Test
@@ -166,7 +156,6 @@ class StrategyTest {
             fuelL = 30.0,
             consumptionL = 3.1,
             lapsRemaining = null,
-            underYellow = false,
             inPits = false,
         )
         assertNull(plan.lapsToGo)

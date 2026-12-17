@@ -99,7 +99,7 @@ function render(d){
   $('s-time').textContent = fmtS(d.session_time_remaining_s); $('s-pits').textContent = d.pit_stops || 0;
   const alerts = [];
   if (d.fuel_per_lap_stint > 0 && d.fuel_l/d.fuel_per_lap_stint < 3) alerts.push('Kraftstoff reicht < 3 Runden');
-  if (d.under_yellow) alerts.push('FCY/Gelb aktiv');
+  if (d.under_yellow) alerts.push('Gelb aktiv');
   if ((d.penalties||0) > 0) alerts.push((d.penalties)+' Strafe(n)');
   if (d.damage && d.damage.some(x => x > 0.1)) alerts.push('Schaden gemeldet');
   $('alerts').innerHTML = alerts.length ? alerts.map(a => '<div class="warn">• '+esc(a)+'</div>').join('') : '<span class="dim">keine aktiven Alarme</span>';
@@ -116,7 +116,7 @@ function connect(){
   const url = proto + location.host + '/ws/live' + (token ? '?token='+encodeURIComponent(token) : '');
   ws = new WebSocket(url);
   ws.onopen = () => $('status').textContent = 'Live verbunden · '+new Date().toLocaleTimeString();
-  ws.onmessage = ev => { try { render(JSON.parse(ev.data)); } catch(e){} };
+  ws.onmessage = ev => { try { const m = JSON.parse(ev.data); if (m.type === 'fast') return; render(m); } catch(e){} };
   ws.onclose = () => {
     $('status').textContent = 'WebSocket getrennt · REST-Fallback';
     if(timer) clearInterval(timer);

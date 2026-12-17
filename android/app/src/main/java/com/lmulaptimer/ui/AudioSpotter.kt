@@ -13,7 +13,7 @@ fun spotterEvents(previous: Live?, current: Live): List<SpotterEvent> {
     val events = mutableListOf<SpotterEvent>()
     if (previous.flag != current.flag) {
         when (current.flag.lowercase()) {
-            "yellow", "fcy", "safetycar" -> events += SpotterEvent("flag-${current.flag}-${current.lapNumber}", "Gelb: ${current.flagDetail.ifBlank { current.flag }}")
+            "yellow" -> events += SpotterEvent("flag-${current.flag}-${current.lapNumber}", "Gelb: ${current.flagDetail.ifBlank { current.flag }}")
             "red" -> events += SpotterEvent("flag-red-${current.lapNumber}", "Rote Flagge")
             "blue" -> events += SpotterEvent("flag-blue-${current.lapNumber}", "Blaue Flagge")
             "green", "none" -> Unit

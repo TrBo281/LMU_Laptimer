@@ -323,3 +323,20 @@ def test_live_json_is_serialized_once_per_frame(tmp_path) -> None:
     second = recorder.live_json()
     assert second != first
     assert '"speed_kmh":240' in second
+
+
+def test_live_fast_json_tracks_speed_gear_and_lap_time(tmp_path) -> None:
+    recorder = Recorder(Store(tmp_path), sample_hz=50.0)
+    assert recorder.live_fast_json() is None
+
+    recorder.ingest(frame(1.0, 0, 120.0, speed=200.0), now=0.0)
+    first = recorder.live_fast_json()
+    assert first is not None
+    assert recorder.live_fast_json() == first
+    assert '"type":"fast"' in first
+    assert '"speed_kmh":200' in first
+
+    recorder.ingest(frame(2.0, 0, 220.0, speed=240.0), now=0.02)
+    second = recorder.live_fast_json()
+    assert second is not None and second != first
+    assert '"speed_kmh":240' in second

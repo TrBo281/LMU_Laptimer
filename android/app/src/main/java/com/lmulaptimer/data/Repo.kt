@@ -221,6 +221,7 @@ class Repo(context: Context) {
         val retryMs = AtomicLong(1_000L)
         val generation = AtomicLong(0L)
         val socket = AtomicReference<WebSocket?>(null)
+        val lastLive = AtomicReference<Live?>(null)
         val emit: (Live?) -> Unit = { trySend(it) }
 
         val connection = object {
@@ -234,7 +235,21 @@ class Repo(context: Context) {
                     }
 
                     override fun onMessage(webSocket: WebSocket, text: String) {
-                        val snapshot = runCatching { parseLive(JSONObject(text)) }.getOrNull() ?: return
+                        val json = runCatching { JSONObject(text) }.getOrNull() ?: return
+                        if (json.optString("type", "") == "fast") {
+                            val current = lastLive.get() ?: return
+                            val updated = current.copy(
+                                speedKmh = json.optDouble("speed_kmh", current.speedKmh),
+                                gear = json.optInt("gear", current.gear),
+                                currentLapS = json.optDouble("current_lap_s", current.currentLapS),
+                            )
+                            lastLive.set(updated)
+                            lastMessageAt.set(System.currentTimeMillis())
+                            emit(updated)
+                            return
+                        }
+                        val snapshot = parseLive(json)
+                        lastLive.set(snapshot)
                         lastMessageAt.set(System.currentTimeMillis())
                         emit(snapshot)
                     }
@@ -267,11 +282,15 @@ class Repo(context: Context) {
         }
 
         val poller = scope.launch {
-            emit(client.live())
+            val first = client.live()
+            lastLive.set(first)
+            emit(first)
             while (isActive) {
                 delay(pollIntervalMs)
                 if (System.currentTimeMillis() - lastMessageAt.get() > 2_500L) {
-                    emit(client.live())
+                    val live = client.live()
+                    lastLive.set(live)
+                    emit(live)
                 }
             }
         }
